@@ -24,6 +24,9 @@
   #feedback.bad { border-color: #c22f2f; }
   textarea { width: 100%; font: inherit; padding: 10px; border-radius: 8px; }
   li { margin-bottom: 16px; }
+  table { border-collapse: collapse; width: 100%; margin-bottom: 8px; }
+  th, td { text-align: right; padding: 6px 8px; border-bottom: 1px solid #d5d1c6; }
+  th:first-child, td:first-child { text-align: left; }
   #error { color: #a32020; }
 </style>
 </head>
@@ -71,6 +74,14 @@
     <p id="final"></p>
     <h2>Every lie, corrected</h2>
     <ol id="lies"></ol>
+    <div id="usage">
+      <h2>What this match cost</h2>
+      <table>
+        <thead><tr><th>Step</th><th>Calls</th><th>Tokens</th><th>Time</th><th>Cost</th></tr></thead>
+        <tbody id="usage-rows"></tbody>
+      </table>
+      <p class="muted">Estimated from Sarvam's list prices, without GST. Saved clips and rounds are free.</p>
+    </div>
     <button id="again">Play again</button>
   </section>
 
@@ -175,6 +186,7 @@ async function startObjection() {
     recorder.chunks = [];
     recorder.ondataavailable = (event) => event.target.chunks.push(event.data);
     recorder.start();
+    recorder.startedAt = performance.now();
     timer = setTimeout(finishObjection, MAX_RECORDING_MS);
     $("done").hidden = false;
     $("status").textContent = "Listening...";
@@ -190,6 +202,7 @@ function finishObjection() {
   if (!active) return;
   run(async () => {
     const stopped = new Promise((resolve) => (active.onstop = resolve));
+    const seconds = Math.min(60, (performance.now() - active.startedAt) / 1000);
     active.stop();
     await stopped;
     const recording = new Blob(active.chunks, { type: active.mimeType });
@@ -197,7 +210,7 @@ function finishObjection() {
     $("status").textContent = "Understanding what you said...";
     let text = "";
     try {
-      const response = await fetch(matchUrl("transcript"), {
+      const response = await fetch(`${matchUrl("transcript")}&seconds=${seconds.toFixed(1)}`, {
         method: "POST", headers: { "Content-Type": recording.type }, body: recording,
       });
       if (response.ok) text = (await response.json()).text;
@@ -292,6 +305,19 @@ function renderEnd(view) {
     truth.textContent = lie.truth;
     item.append(said, truth);
     return item;
+  }));
+  $("usage").hidden = view.usage.calls === 0;
+  const total = { ...view.usage, step: "Total" };
+  $("usage-rows").replaceChildren(...[...view.usage.steps, total].map((step) => {
+    const row = document.createElement("tr");
+    const cells = [step.step, step.calls, step.tokens || "", `${step.seconds.toFixed(1)}s`,
+                   `₹${step.cost.toFixed(3)}`];
+    row.append(...cells.map((value) => {
+      const cell = document.createElement(step === total ? "th" : "td");
+      cell.textContent = value;
+      return cell;
+    }));
+    return row;
   }));
 }
 

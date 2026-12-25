@@ -1,12 +1,21 @@
 import pytest
 from fastapi.testclient import TestClient
 
+import config
 import game
 import graph
 import rounds
 from server import app
 
 client = TestClient(app)
+
+
+@pytest.fixture
+def long_match(monkeypatch):
+    """Use every handwritten round in full, whatever config.py says."""
+    monkeypatch.setattr(config, "MAX_ROUNDS", 8)
+    monkeypatch.setattr(config, "STATEMENTS_PER_ROUND", 5)
+    monkeypatch.setattr(config, "WIN_SCORE", 50)
 
 
 @pytest.mark.parametrize("is_lie, objected, explained, expected", [
@@ -21,7 +30,7 @@ def test_score_turn(is_lie, objected, explained, expected):
     assert game.score_turn(is_lie, objected, explained) == expected
 
 
-def test_winner_and_win_score():
+def test_winner_and_win_score(long_match):
     assert game.winner(50, 20) == "player"
     assert game.winner(20, 25) == "ai"
     assert game.winner(20, 20) == "draw"
@@ -46,10 +55,18 @@ def test_handwritten_rounds_are_valid():
             assert s["is_lie"] == (s["text"] != s["truth"])
 
 
+def start(topic):
+    view = client.post("/api/matches", json={"topic": topic}).json()
+    return client.post(f"/api/matches/{view['match_id']}/rounds").json()
+
+
 def play_match(topic, choose):
     """Play a full match over the API. choose(is_lie) says whether to object."""
-    view = client.post("/api/matches", json={"topic": topic}).json()
+    view = start(topic)
     while not view["over"]:
+        if view.get("needs_round"):
+            view = client.post(f"/api/matches/{view['match_id']}/rounds").json()
+            continue
         state = graph.get_state(view["match_id"])
         is_lie = state["statements"][state["index"]]["is_lie"]
         response = client.post(
@@ -62,26 +79,39 @@ def play_match(topic, choose):
 
 
 @pytest.mark.parametrize("topic", rounds.topics())
-def test_perfect_player_wins(topic):
+def test_perfect_player_wins(topic, long_match):
     view = play_match(topic, lambda is_lie: is_lie)
     assert (view["result"], view["player_score"], view["ai_score"]) == ("player", 50, 0)
     assert all(lie["caught"] for lie in view["lies"])
 
 
 @pytest.mark.parametrize("topic", rounds.topics())
-def test_silent_player_loses(topic):
+def test_silent_player_loses(topic, long_match):
     view = play_match(topic, lambda is_lie: False)
     assert (view["result"], view["player_score"], view["ai_score"]) == ("ai", 0, 50)
 
 
-def test_match_ends_when_rounds_run_out(monkeypatch):
-    monkeypatch.setattr(game, "MAX_ROUNDS", 1)
+@pytest.mark.parametrize("max_rounds, count", [(2, 3), (1, 1), (3, 5)])
+def test_match_length_follows_config(monkeypatch, max_rounds, count):
+    monkeypatch.setattr(config, "MAX_ROUNDS", max_rounds)
+    monkeypatch.setattr(config, "STATEMENTS_PER_ROUND", count)
+    monkeypatch.setattr(config, "WIN_SCORE", 1000)
     view = play_match("Everyday Science", lambda is_lie: is_lie)
-    assert (view["round"], view["result"], view["player_score"]) == (1, "player", 10)
+    assert (view["round"], view["turn"]) == (max_rounds, max_rounds * count)
+    assert view["result"] == "player"
+
+
+def test_shortened_rounds_keep_order_and_a_lie():
+    for r in rounds.ROUNDS:
+        for _ in range(30):
+            short = rounds.shorten(r["statements"], 3)
+            places = [r["statements"].index(s) for s in short]
+            assert len(set(places)) == 3 and places == sorted(places)
+            assert any(s["is_lie"] for s in short)
 
 
 def test_double_click_does_not_score_twice():
-    view = client.post("/api/matches", json={"topic": "AI and Tech"}).json()
+    view = start("AI and Tech")
     url = f"/api/matches/{view['match_id']}/turns"
     body = {"turn": view["turn"], "objected": True}
     assert client.post(url, json=body).status_code == 200
@@ -89,7 +119,7 @@ def test_double_click_does_not_score_twice():
 
 
 def test_browser_is_not_told_the_answer():
-    view = client.post("/api/matches", json={"topic": "AI and Tech"}).json()
+    view = start("AI and Tech")
     assert "is_lie" not in str(view)
     assert "statements" not in view and "lies" not in view
 
