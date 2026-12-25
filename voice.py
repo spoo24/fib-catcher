@@ -6,6 +6,7 @@ import threading
 from pathlib import Path
 
 import sarvam
+import usage
 
 TTS_MODEL = "bulbul:v4-flash"
 SPEAKER = "aparna_en_edtech"
@@ -22,13 +23,15 @@ def speak(text):
     path = AUDIO_DIR / f"{name}.mp3"
     with _speak_lock:
         if not path.exists():
-            response = sarvam.get_client().text_to_speech.convert(
-                text=text,
-                language_code="en-IN",
-                model=TTS_MODEL,
-                speaker=SPEAKER,
-                output_audio_codec="mp3",
-            )
+            with usage.measure("speak", TTS_MODEL) as call:
+                response = sarvam.get_client().text_to_speech.convert(
+                    text=text,
+                    language_code="en-IN",
+                    model=TTS_MODEL,
+                    speaker=SPEAKER,
+                    output_audio_codec="mp3",
+                )
+                call.update(usage.speech(text))
             AUDIO_DIR.mkdir(exist_ok=True)
             partial = path.with_suffix(".part")
             partial.write_bytes(base64.b64decode("".join(response.audios)))
@@ -36,14 +39,19 @@ def speak(text):
     return path
 
 
-def transcribe(audio, content_type):
-    """Turn a recording of up to 30 seconds into text. Mixed speech is allowed."""
+def transcribe(audio, content_type, seconds):
+    """Turn a recording of up to 30 seconds into text. Mixed speech is allowed.
+
+    `seconds` is the length the browser measured. It is only used to work out the cost.
+    """
     content_type = content_type.split(";")[0]
     extension = content_type.split("/")[-1]
-    response = sarvam.get_client().speech_to_text.transcribe(
-        file=(f"objection.{extension}", audio, content_type),
-        model=STT_MODEL,
-        mode="codemix",
-        language_code="unknown",
-    )
+    with usage.measure("listen", STT_MODEL) as call:
+        response = sarvam.get_client().speech_to_text.transcribe(
+            file=(f"objection.{extension}", audio, content_type),
+            model=STT_MODEL,
+            mode="codemix",
+            language_code="unknown",
+        )
+        call.update(usage.listening(seconds))
     return response.transcript.strip()

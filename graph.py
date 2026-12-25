@@ -18,6 +18,7 @@ from langgraph.types import Command, interrupt
 import config
 import game
 import rounds
+import usage
 import writer
 
 log = logging.getLogger("fibcatcher")
@@ -194,10 +195,11 @@ GRAPH = build_graph()
 
 def _run(match_id, graph_input):
     config = {"configurable": {"thread_id": match_id}}
-    for update in GRAPH.stream(graph_input, config, stream_mode="updates"):
-        for node in update:
-            log.info("match %s: %s", match_id[:8],
-                     "paused" if node == "__interrupt__" else node)
+    with usage.for_match(match_id):
+        for update in GRAPH.stream(graph_input, config, stream_mode="updates"):
+            for node in update:
+                log.info("match %s: %s", match_id[:8],
+                         "paused" if node == "__interrupt__" else node)
     return get_state(match_id)
 
 

@@ -7,7 +7,7 @@ from collections import defaultdict
 from pathlib import Path
 
 import uvicorn
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
@@ -16,6 +16,7 @@ import config
 import graph
 import rounds
 import sarvam
+import usage
 import voice
 
 logging.basicConfig(level=logging.WARNING, format="%(message)s")
@@ -56,6 +57,7 @@ def public_view(match_id, state):
     if over:
         view["result"] = state["result"]
         view["lies"] = state["lies"]
+        view["usage"] = usage.summary(match_id)
     elif graph.waiting_at(match_id) == "wait_for_round":
         view["needs_round"] = True
     else:
@@ -76,9 +78,10 @@ def current_state(match_id, turn):
     return state
 
 
-def call_voice(function, *args):
+def call_voice(match_id, function, *args):
     try:
-        return function(*args)
+        with usage.for_match(match_id):
+            return function(*args)
     except sarvam.KeyMissing as error:
         raise HTTPException(503, "Voice is not set up on the server.") from error
     except Exception as error:
@@ -125,18 +128,24 @@ def play_turn(match_id: str, body: Turn):
     with locks[match_id]:
         current_state(match_id, body.turn)
         state = graph.take_turn(match_id, body.objected, body.explanation)
-    return public_view(match_id, state)
+    view = public_view(match_id, state)
+    if view["over"]:
+        total = view["usage"]
+        log.info("match %s total: %d calls, %d tokens, Rs %.2f without GST",
+                 match_id[:8], total["calls"], total["tokens"], total["cost"])
+    return view
 
 
 @app.get("/api/matches/{match_id}/audio")
 def statement_audio(match_id: str, turn: int):
     state = current_state(match_id, turn)
-    path = call_voice(voice.speak, state["statements"][state["index"]]["text"])
+    path = call_voice(match_id, voice.speak, state["statements"][state["index"]]["text"])
     return FileResponse(path, media_type="audio/mpeg")
 
 
 @app.post("/api/matches/{match_id}/transcript")
-async def objection_transcript(match_id: str, turn: int, request: Request):
+async def objection_transcript(match_id: str, turn: int, request: Request,
+                               seconds: float = Query(default=0, ge=0, le=60)):
     current_state(match_id, turn)
     audio = await request.body()
     if not audio:
@@ -144,7 +153,9 @@ async def objection_transcript(match_id: str, turn: int, request: Request):
     if len(audio) > MAX_RECORDING_BYTES:
         raise HTTPException(413, "The recording is too long.")
     content_type = request.headers.get("content-type", "audio/webm")
-    return {"text": await run_in_threadpool(call_voice, voice.transcribe, audio, content_type)}
+    text = await run_in_threadpool(
+        call_voice, match_id, voice.transcribe, audio, content_type, seconds)
+    return {"text": text}
 
 
 if __name__ == "__main__":
