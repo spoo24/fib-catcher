@@ -1,0 +1,126 @@
+"""The Teacher writes true statements. The Liar rewrites some of them as lies."""
+
+import json
+import random
+
+import sarvam
+
+MODEL = "sarvam-105b"
+ATTEMPTS = 2
+MAX_STATEMENT_CHARS = 250  # keeps clips short and voice cheap
+
+LEVELS = {
+    1: "a curious beginner",
+    2: "someone who knows the basics",
+    3: "someone who knows the topic well",
+}
+LIE_LEVELS = {
+    1: "Someone who knows the basics should be able to spot it.",
+    2: "Someone should need to think before they spot it.",
+    3: "Make it subtle. Only someone who understands the topic should spot it.",
+}
+
+TEACHER_PROMPT = """You are a teacher giving a short spoken lesson about {topic} to {level}.
+
+Write exactly {count} facts, each about a different and interesting point.
+
+For each fact give:
+- "truth": one true, well-established sentence, under 25 words, easy to say aloud.
+- "explanation": one short sentence explaining why it is true, for someone who doubts it.
+
+Rules:
+- Only use facts that experts agree on and that will not change from year to year.
+- Avoid medical, legal and investment advice, politics, religion and news.
+- No formulas, symbols, lists or abbreviations that are hard to say aloud.
+- Do not repeat or rephrase any of these: {avoid}
+
+Reply with only JSON in this shape:
+{{"facts": [{{"truth": "...", "explanation": "..."}}]}}"""
+
+LIAR_PROMPT = """You write lies for a game where players must spot false statements about {topic}.
+
+Rewrite each fact below as one false sentence.
+
+Rules:
+- State a mistake that people commonly believe about this point.
+- It must sound sensible, as if things could plausibly work that way.
+- It must clearly contradict the fact, so an expert would say it is false.
+- {level}
+- Keep the same tone and a similar length to the fact, under 25 words.
+- Do not just swap a word for its opposite or for something absurd.
+- Do not use giveaway words such as always, never, completely, guarantees or only.
+
+Example. Fact: "Seasons are caused by the tilt of Earth's axis."
+Good lie: "Seasons are caused by Earth moving closer to and further from the Sun."
+Bad lie: "Seasons are caused by the tilt of the Moon's axis."
+
+Facts:
+{facts}
+
+Reply with only JSON in this shape, using the same ids:
+{{"lies": [{{"id": 1, "text": "..."}}]}}"""
+
+
+def _ask(prompt, read):
+    """Call the model and pass its JSON to `read`. Try again if the reply is unusable."""
+    for attempt in range(1, ATTEMPTS + 1):
+        response = sarvam.get_client().chat.completions(
+            model=MODEL,
+            messages=[{"role": "user", "content": prompt}],
+            reasoning_effort=None,
+            response_format={"type": "json_object"},
+            max_tokens=1500,
+        )
+        try:
+            return read(json.loads(response.choices[0].message.content))
+        except (ValueError, KeyError, TypeError, AttributeError):
+            if attempt == ATTEMPTS:
+                raise
+
+
+def _sentence(value):
+    text = value.strip()
+    if not text or len(text) > MAX_STATEMENT_CHARS:
+        raise ValueError("Empty or too long")
+    return text
+
+
+def write_facts(topic, difficulty, count, avoid):
+    """Teacher: return `count` true statements, none of them lies yet."""
+    def read(data):
+        facts = [{
+            "text": _sentence(fact["truth"]),
+            "is_lie": False,
+            "truth": _sentence(fact["truth"]),
+            "explanation": _sentence(fact["explanation"]),
+        } for fact in data["facts"][:count]]
+        if len({fact["truth"] for fact in facts}) != count:
+            raise ValueError("Wrong number of facts")
+        return facts
+
+    prompt = TEACHER_PROMPT.format(
+        topic=topic, level=LEVELS[difficulty], count=count,
+        avoid=json.dumps(avoid, ensure_ascii=False) if avoid else "nothing yet",
+    )
+    return _ask(prompt, read)
+
+
+def add_lies(topic, difficulty, facts):
+    """Liar: code picks 1 or 2 facts, and the model rewrites only those."""
+    most = max(1, min(2, len(facts) - 1))
+    chosen = sorted(random.sample(range(len(facts)), random.randint(1, most)))
+
+    def read(data):
+        lies = {int(lie["id"]) - 1: _sentence(lie["text"]) for lie in data["lies"]}
+        if sorted(lies) != chosen:
+            raise ValueError("Wrong facts rewritten")
+        if any(lies[i].lower() == facts[i]["truth"].lower() for i in chosen):
+            raise ValueError("A lie is the same as the fact")
+        return [{**fact, "text": lies[i], "is_lie": True} if i in lies else fact
+                for i, fact in enumerate(facts)]
+
+    prompt = LIAR_PROMPT.format(
+        topic=topic, level=LIE_LEVELS[difficulty],
+        facts="\n".join(f"{i + 1}. {facts[i]['truth']}" for i in chosen),
+    )
+    return _ask(prompt, read)
