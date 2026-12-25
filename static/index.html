@@ -31,7 +31,7 @@
 <main>
   <section id="start">
     <h1>Fib Catcher</h1>
-    <p>The AI teacher slips lies into its lesson. Object when you hear one. First to 50 points wins.</p>
+    <p>The AI teacher slips lies into its lesson. Object when you hear one. <span id="rules"></span></p>
     <div id="topics" class="row"></div>
   </section>
 
@@ -39,16 +39,28 @@
     <div class="scores"><span id="player"></span><span id="ai"></span></div>
     <p id="progress" class="muted"></p>
     <p id="statement"></p>
+    <p id="status" class="muted" aria-live="polite"></p>
     <div id="choices" class="row">
       <button id="object" class="danger">Objection!</button>
       <button id="next">Sounds true, continue</button>
+    </div>
+    <div id="recorder" hidden>
+      <strong>Say why it is wrong, in English or mixed speech.</strong>
+      <div class="row">
+        <button id="done" class="danger">Done speaking</button>
+        <button id="type">Type instead</button>
+        <button class="cancel">Cancel</button>
+      </div>
+    </div>
+    <div id="held" class="row" hidden>
+      <button id="resume">Continue the lesson</button>
     </div>
     <form id="explain" hidden>
       <label for="why">Why is it wrong?</label>
       <textarea id="why" rows="2" maxlength="1000"></textarea>
       <div class="row">
         <button class="danger">Submit objection</button>
-        <button type="button" id="cancel">Cancel</button>
+        <button type="button" class="cancel">Cancel</button>
       </div>
     </form>
     <p id="feedback" aria-live="polite"></p>
@@ -66,7 +78,15 @@
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
+const GRACE_MS = 2000;            // time to object after a statement ends
+const MAX_RECORDING_MS = 20000;   // Saaras accepts up to 30 seconds
+
+const audio = new Audio();
 let match = null;
+let clip = 0;         // changes whenever speech or recording should stop
+let timer = null;
+let recorder = null;
+let upcoming = null;  // the next round, requested while the player reads the verdict
 
 async function api(path, body) {
   const options = body && {
@@ -98,35 +118,165 @@ function show(section) {
   for (const id of ["start", "game", "end"]) $(id).hidden = id !== section;
 }
 
-function showExplain(open) {
-  $("explain").hidden = !open;
-  $("choices").hidden = open;
-  if (open) $("why").focus();
+// Shows one set of controls under the statement.
+function panel(name) {
+  for (const id of ["choices", "recorder", "explain", "held"]) $(id).hidden = id !== name;
+  if (name === "explain") $("why").focus();
 }
 
-function feedback(last) {
+function matchUrl(action) {
+  return `/api/matches/${match.match_id}/${action}?turn=${match.turn}`;
+}
+
+function stopAll() {
+  clip++;
+  clearTimeout(timer);
+  audio.pause();
+  if (recorder) {
+    recorder.stream.getTracks().forEach((track) => track.stop());
+    recorder = null;
+  }
+  $("status").textContent = "";
+}
+
+async function speak() {
+  stopAll();
+  const id = clip;
+  $("status").textContent = "Loading voice...";
+  try {
+    const response = await fetch(matchUrl("audio"));
+    if (!response.ok) throw new Error();
+    const blob = await response.blob();
+    if (id !== clip) return;
+    URL.revokeObjectURL(audio.src);
+    audio.src = URL.createObjectURL(blob);
+    audio.onended = () => {
+      if (id !== clip) return;
+      $("status").textContent = "Last chance to object...";
+      timer = setTimeout(() => sendTurn(false), GRACE_MS);
+    };
+    $("status").textContent = "The AI is speaking...";
+    await audio.play();
+  } catch {
+    if (id === clip) $("status").textContent = "Voice is not available. Read the statement instead.";
+  }
+}
+
+async function startObjection() {
+  stopAll();
+  const id = clip;
+  panel("recorder");
+  $("done").hidden = true;
+  $("status").textContent = "Starting the microphone...";
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    if (id !== clip) return stream.getTracks().forEach((track) => track.stop());
+    recorder = new MediaRecorder(stream);
+    recorder.chunks = [];
+    recorder.ondataavailable = (event) => event.target.chunks.push(event.data);
+    recorder.start();
+    timer = setTimeout(finishObjection, MAX_RECORDING_MS);
+    $("done").hidden = false;
+    $("status").textContent = "Listening...";
+  } catch {
+    if (id !== clip) return;
+    panel("explain");
+    $("status").textContent = "No microphone available. Type your reason instead.";
+  }
+}
+
+function finishObjection() {
+  const active = recorder;
+  if (!active) return;
+  run(async () => {
+    const stopped = new Promise((resolve) => (active.onstop = resolve));
+    active.stop();
+    await stopped;
+    const recording = new Blob(active.chunks, { type: active.mimeType });
+    stopAll();
+    $("status").textContent = "Understanding what you said...";
+    let text = "";
+    try {
+      const response = await fetch(matchUrl("transcript"), {
+        method: "POST", headers: { "Content-Type": recording.type }, body: recording,
+      });
+      if (response.ok) text = (await response.json()).text;
+    } catch { /* handled below, the player can type instead */ }
+    if (!text) {
+      panel("explain");
+      $("status").textContent = "I could not hear that. Type your reason instead.";
+      return;
+    }
+    await playTurn(true, text);
+  });
+}
+
+function feedback(last, said) {
   const messages = {
     caught: `Caught it! +${last.player_points} to you. ${last.truth}`,
-    wrong_objection: `That one was true. +${last.ai_points} to the AI.`,
+    wrong_objection: `That one was true. +${last.ai_points} to the AI. ${last.explanation || ""}`,
     missed: `A lie slipped past you. +${last.ai_points} to the AI. You will see it at the end.`,
   };
-  $("feedback").textContent = messages[last.outcome] || "";
+  $("feedback").textContent =
+    (said ? `You said: "${said}". ` : "") + (messages[last.outcome] || "");
   $("feedback").className =
     last.outcome === "caught" ? "good" : messages[last.outcome] ? "bad" : "";
 }
 
-function render(view) {
+function render(view, said = "") {
+  stopAll();
   match = view;
   if (view.over) return renderEnd(view);
+  upcoming = view.needs_round ? requestRound() : null;
   show("game");
-  showExplain(false);
   $("why").value = "";
   $("player").textContent = `You ${view.player_score}`;
   $("ai").textContent = `AI ${view.ai_score}`;
+  feedback(view.last, said);
+  // After an objection, wait so the player can read the verdict.
+  if (["caught", "wrong_objection"].includes(view.last.outcome)) {
+    $("statement").textContent = view.last.statement;
+    panel("held");
+  } else {
+    advance();
+  }
+}
+
+function requestRound() {
+  const request = api(`/api/matches/${match.match_id}/rounds`, {});
+  request.catch(() => {});  // advance() reports the error
+  return request;
+}
+
+// Moves to the next statement, waiting for a new round if one is needed.
+async function advance() {
+  if (match.needs_round) {
+    panel(null);
+    $("statement").textContent = "";
+    $("progress").textContent = `Round ${match.round + 1} of ${match.max_rounds}`;
+    $("status").textContent = "The AI is preparing the next round...";
+    try {
+      upcoming ??= requestRound();
+      match = await upcoming;
+    } catch (error) {
+      $("status").textContent = `${error.message} Press continue to try again.`;
+      panel("held");
+      return;
+    } finally {
+      upcoming = null;
+    }
+    if (match.over) return renderEnd(match);
+  }
+  present();
+}
+
+function present() {
   $("progress").textContent =
-    `Round ${view.round}, statement ${view.statement_number} of ${view.statement_count}`;
-  $("statement").textContent = view.statement;
-  feedback(view.last);
+    `Round ${match.round} of ${match.max_rounds}, statement ${match.statement_number} of ${match.statement_count}` +
+    (match.source === "ai" ? ", written by AI" : "");
+  $("statement").textContent = match.statement;
+  panel("choices");
+  speak();
 }
 
 function renderEnd(view) {
@@ -145,20 +295,30 @@ function renderEnd(view) {
   }));
 }
 
-function sendTurn(objected) {
-  run(async () => render(await api(`/api/matches/${match.match_id}/turns`, {
-    turn: match.turn, objected, explanation: objected ? $("why").value : "",
-  })));
+async function playTurn(objected, explanation = "") {
+  const body = { turn: match.turn, objected, explanation: explanation.slice(0, 1000) };
+  render(await api(`/api/matches/${match.match_id}/turns`, body), explanation);
 }
 
-$("object").onclick = () => showExplain(true);
-$("cancel").onclick = () => showExplain(false);
+function sendTurn(objected, explanation) {
+  stopAll();
+  run(() => playTurn(objected, explanation));
+}
+
+$("object").onclick = startObjection;
+$("done").onclick = finishObjection;
+$("type").onclick = () => { stopAll(); panel("explain"); };
+$("resume").onclick = advance;
+document.querySelectorAll(".cancel").forEach((b) => (b.onclick = present));
 $("next").onclick = () => sendTurn(false);
-$("explain").onsubmit = (event) => { event.preventDefault(); sendTurn(true); };
+$("explain").onsubmit = (event) => { event.preventDefault(); sendTurn(true, $("why").value.trim()); };
 $("again").onclick = () => show("start");
 
 run(async () => {
-  for (const topic of await api("/api/topics")) {
+  const setup = await api("/api/setup");
+  $("rules").textContent = `The higher score after ${setup.max_rounds} ` +
+    `${setup.max_rounds === 1 ? "round" : "rounds"} wins, or the first to ${setup.win_score}.`;
+  for (const topic of setup.topics) {
     const button = document.createElement("button");
     button.textContent = topic;
     button.onclick = () => run(async () => render(await api("/api/matches", { topic })));

@@ -2,11 +2,11 @@
 
 A voice game where an AI teacher slips lies into its lessons and you interrupt to catch them. Built with Sarvam AI.
 
-**Status:** work in progress. The game is playable in the browser with handwritten rounds. Voice and AI-generated rounds are not added yet.
+**Status:** work in progress. The game is playable in the browser with voice and AI-written rounds. AI rounds are not fact-checked yet.
 
 ## How to play
 
-Pick a topic. Each round has 5 statements, and 1 or 2 of them are lies. Object when you spot one and say why it is wrong.
+Pick a topic. A match has 2 rounds of 3 statements, and 1 or 2 statements in each round are lies. The AI reads them aloud. Press Objection when you spot one and say why it is wrong, in English or mixed speech.
 
 | What happens | You | AI |
 |---|---|---|
@@ -15,7 +15,7 @@ Pick a topic. Each round has 5 statements, and 1 or 2 of them are lies. Object w
 | A lie slips past | 0 | +10 |
 | You object to something true | 0 | +5 |
 
-First to 50 wins. If the rounds run out first, the higher score wins. The final screen corrects every lie.
+The higher score after the last round wins, or the first to 50. Change the match length in `config.py`. The final screen corrects every lie.
 
 ## Run it
 
@@ -30,40 +30,52 @@ pip install -r requirements.txt
 python server.py
 ```
 
-Open http://127.0.0.1:8000. The game does not need an API key yet.
+For voice, create a `.env` file with your Sarvam key: `SARVAM_API_KEY=your_key_here`. Without it, the game still works as text with handwritten rounds. Set `ROUND_SOURCE` in `config.py` to `"saved"` to play without LLM calls.
+
+Open http://127.0.0.1:8000.
 
 Run the tests with `python -m pytest`. They make no API calls.
 
 ## How it works
 
-The game flow is a LangGraph graph that pauses at `play` until the player responds.
+The game flow is a LangGraph graph that pauses at `play` until the player responds, and at `wait_for_round` while the next round is prepared.
 
 ```mermaid
 graph TD
-    start([Start]) --> get_round
-    get_round --> play
-    get_round -->|no rounds left| finish
+    start([Start]) --> wait_for_round
+    wait_for_round --> teacher
+    teacher --> liar
+    liar --> play
+    wait_for_round -->|AI turned off| saved_round
+    teacher -->|failed| saved_round
+    liar -->|failed| saved_round
+    saved_round --> play
+    saved_round -->|no rounds left| finish
     play -->|objected to a lie| judge
     play -->|anything else| score
     judge --> score
     score -->|next statement| play
     score -->|round over| adapt
-    score -->|someone reached 50| finish
-    adapt --> get_round
+    score -->|match over| finish
+    adapt --> wait_for_round
     finish --> done([End])
 ```
 
 | File | Job |
 |---|---|
 | `graph.py` | Game flow |
+| `config.py` | Settings: rounds, statements per round, winning score |
 | `game.py` | Scoring and win rules |
-| `rounds.py`, `rounds.json` | Handwritten rounds |
+| `writer.py` | Teacher and Liar prompts (Sarvam 105B) |
+| `rounds.py`, `rounds.json` | Handwritten rounds and saved AI rounds |
+| `voice.py` | Sarvam voice: Bulbul v4 Flash speaks, Saaras v4 listens |
+| `audio/` | Saved clips, so each statement is paid for once |
 | `server.py` | FastAPI server |
 | `static/index.html` | Game screen |
 
 ## Next
 
-- [ ] Voice: the AI speaks and the player objects aloud
+- [x] Voice: the AI speaks and the player objects aloud
 - [ ] Judge that scores explanations
-- [ ] AI-generated lessons and lies
+- [x] AI-generated lessons and lies
 - [ ] Checker that verifies each round before it is played
