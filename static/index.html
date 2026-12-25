@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fib Catcher</title>
+<style>
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; font: 18px/1.5 system-ui, sans-serif; background: #f6f3ec; color: #22252b; }
+  main { max-width: 680px; margin: 0 auto; padding: 32px 20px; }
+  h1 { margin: 0 0 8px; font-size: 32px; }
+  button { font: inherit; font-weight: 600; padding: 12px 20px; border: 2px solid #22252b;
+           border-radius: 8px; background: #fff; color: inherit; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  button:focus-visible, textarea:focus-visible { outline: 3px solid #2f6fdb; outline-offset: 2px; }
+  .danger { background: #c22f2f; border-color: #c22f2f; color: #fff; }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px; }
+  .scores { display: flex; justify-content: space-between; font-size: 22px; font-weight: 700; }
+  .muted { color: #5c6069; }
+  #statement { font-size: 26px; line-height: 1.35; min-height: 110px; margin: 16px 0; }
+  #feedback { min-height: 84px; padding: 12px 16px; border-left: 4px solid #a9adb5; background: #fff; }
+  #feedback.good { border-color: #26834a; }
+  #feedback.bad { border-color: #c22f2f; }
+  textarea { width: 100%; font: inherit; padding: 10px; border-radius: 8px; }
+  li { margin-bottom: 16px; }
+  #error { color: #a32020; }
+</style>
+</head>
+<body>
+<main>
+  <section id="start">
+    <h1>Fib Catcher</h1>
+    <p>The AI teacher slips lies into its lesson. Object when you hear one. First to 50 points wins.</p>
+    <div id="topics" class="row"></div>
+  </section>
+
+  <section id="game" hidden>
+    <div class="scores"><span id="player"></span><span id="ai"></span></div>
+    <p id="progress" class="muted"></p>
+    <p id="statement"></p>
+    <div id="choices" class="row">
+      <button id="object" class="danger">Objection!</button>
+      <button id="next">Sounds true, continue</button>
+    </div>
+    <form id="explain" hidden>
+      <label for="why">Why is it wrong?</label>
+      <textarea id="why" rows="2" maxlength="1000"></textarea>
+      <div class="row">
+        <button class="danger">Submit objection</button>
+        <button type="button" id="cancel">Cancel</button>
+      </div>
+    </form>
+    <p id="feedback" aria-live="polite"></p>
+  </section>
+
+  <section id="end" hidden>
+    <h1 id="result"></h1>
+    <p id="final"></p>
+    <h2>Every lie, corrected</h2>
+    <ol id="lies"></ol>
+    <button id="again">Play again</button>
+  </section>
+
+  <p id="error" role="alert"></p>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+let match = null;
+
+async function api(path, body) {
+  const options = body && {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  };
+  const response = await fetch(path, options);
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.detail || "Something went wrong.");
+  return data;
+}
+
+// Disables every button while a request runs, and shows any error.
+async function run(task) {
+  const buttons = document.querySelectorAll("button");
+  buttons.forEach((b) => (b.disabled = true));
+  $("error").textContent = "";
+  try {
+    await task();
+  } catch (error) {
+    $("error").textContent = error.message;
+  } finally {
+    document.querySelectorAll("button").forEach((b) => (b.disabled = false));
+  }
+}
+
+function show(section) {
+  for (const id of ["start", "game", "end"]) $(id).hidden = id !== section;
+}
+
+function showExplain(open) {
+  $("explain").hidden = !open;
+  $("choices").hidden = open;
+  if (open) $("why").focus();
+}
+
+function feedback(last) {
+  const messages = {
+    caught: `Caught it! +${last.player_points} to you. ${last.truth}`,
+    wrong_objection: `That one was true. +${last.ai_points} to the AI.`,
+    missed: `A lie slipped past you. +${last.ai_points} to the AI. You will see it at the end.`,
+  };
+  $("feedback").textContent = messages[last.outcome] || "";
+  $("feedback").className =
+    last.outcome === "caught" ? "good" : messages[last.outcome] ? "bad" : "";
+}
+
+function render(view) {
+  match = view;
+  if (view.over) return renderEnd(view);
+  show("game");
+  showExplain(false);
+  $("why").value = "";
+  $("player").textContent = `You ${view.player_score}`;
+  $("ai").textContent = `AI ${view.ai_score}`;
+  $("progress").textContent =
+    `Round ${view.round}, statement ${view.statement_number} of ${view.statement_count}`;
+  $("statement").textContent = view.statement;
+  feedback(view.last);
+}
+
+function renderEnd(view) {
+  show("end");
+  $("result").textContent =
+    { player: "You win!", ai: "The AI wins", draw: "It's a draw" }[view.result];
+  $("final").textContent = `You ${view.player_score}, AI ${view.ai_score}`;
+  $("lies").replaceChildren(...view.lies.map((lie) => {
+    const item = document.createElement("li");
+    const said = document.createElement("div");
+    const truth = document.createElement("strong");
+    said.textContent = `${lie.caught ? "Caught" : "Missed"}: "${lie.text}"`;
+    truth.textContent = lie.truth;
+    item.append(said, truth);
+    return item;
+  }));
+}
+
+function sendTurn(objected) {
+  run(async () => render(await api(`/api/matches/${match.match_id}/turns`, {
+    turn: match.turn, objected, explanation: objected ? $("why").value : "",
+  })));
+}
+
+$("object").onclick = () => showExplain(true);
+$("cancel").onclick = () => showExplain(false);
+$("next").onclick = () => sendTurn(false);
+$("explain").onsubmit = (event) => { event.preventDefault(); sendTurn(true); };
+$("again").onclick = () => show("start");
+
+run(async () => {
+  for (const topic of await api("/api/topics")) {
+    const button = document.createElement("button");
+    button.textContent = topic;
+    button.onclick = () => run(async () => render(await api("/api/matches", { topic })));
+    $("topics").append(button);
+  }
+});
+</script>
+</body>
+</html>
