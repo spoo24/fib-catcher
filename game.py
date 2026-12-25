@@ -1,7 +1,6 @@
 """Scoring and win rules. Plain code, no AI."""
 
-WIN_SCORE = 50
-MAX_ROUNDS = 8
+import config
 
 CATCH_POINTS = 10
 EXPLAIN_POINTS = 5
@@ -21,7 +20,7 @@ def score_turn(is_lie, objected, explained=False):
 
 
 def reached_win_score(player, ai):
-    return player >= WIN_SCORE or ai >= WIN_SCORE
+    return player >= config.WIN_SCORE or ai >= config.WIN_SCORE
 
 
 def winner(player, ai):

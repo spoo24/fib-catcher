@@ -1,9 +1,32 @@
-"""Loads handwritten rounds. AI-generated rounds will be added here later."""
+"""Loads handwritten rounds, and saves AI rounds so they can be replayed for free."""
 
 import json
+import random
+import uuid
 from pathlib import Path
 
 ROUNDS = json.loads(Path(__file__).with_name("rounds.json").read_text(encoding="utf-8"))
+AI_ROUNDS_FILE = Path(__file__).with_name("ai_rounds.jsonl")  # one round per line
+
+
+def ai_rounds():
+    if not AI_ROUNDS_FILE.exists():
+        return []
+    return [json.loads(line) for line in AI_ROUNDS_FILE.read_text(encoding="utf-8").splitlines()]
+
+
+def save_ai_round(topic, difficulty, statements):
+    """Save the round and return its id."""
+    new = {"id": f"ai-round-{uuid.uuid4().hex[:8]}", "topic": topic,
+           "difficulty": difficulty, "statements": statements}
+    with AI_ROUNDS_FILE.open("a", encoding="utf-8") as file:
+        file.write(json.dumps(new, ensure_ascii=False) + "\n")
+    return new["id"]
+
+
+def recent_facts(topic, limit=20):
+    """Facts from the latest AI rounds, so the Teacher does not repeat them."""
+    return [s["truth"] for r in ai_rounds() if r["topic"] == topic for s in r["statements"]][-limit:]
 
 
 def topics():
@@ -11,8 +34,18 @@ def topics():
 
 
 def pick_round(topic, difficulty, used_ids):
-    """Return the unused round closest to the difficulty, or None if none are left."""
-    options = [r for r in ROUNDS if r["topic"] == topic and r["id"] not in used_ids]
+    """Return an unused round closest to the difficulty, or None if none are left."""
+    options = [r for r in ROUNDS + ai_rounds() if r["topic"] == topic and r["id"] not in used_ids]
     if not options:
         return None
-    return min(options, key=lambda r: abs(r["difficulty"] - difficulty))
+    return min(options, key=lambda r: (abs(r["difficulty"] - difficulty), random.random()))
+
+
+def shorten(statements, count):
+    """Pick `count` statements at random, in order, with at least one lie."""
+    if count >= len(statements):
+        return statements
+    positions = range(len(statements))
+    lie = random.choice([i for i in positions if statements[i]["is_lie"]])
+    others = random.sample([i for i in positions if i != lie], count - 1)
+    return [statements[i] for i in sorted([lie, *others])]

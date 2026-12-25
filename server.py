@@ -3,22 +3,30 @@
 import logging
 import threading
 import uuid
+from collections import defaultdict
 from pathlib import Path
 
 import uvicorn
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-import game
+import config
 import graph
 import rounds
+import sarvam
+import voice
 
 logging.basicConfig(level=logging.WARNING, format="%(message)s")
-logging.getLogger("fibcatcher").setLevel(logging.INFO)
+log = logging.getLogger("fibcatcher")
+log.setLevel(logging.INFO)
+
+MAX_RECORDING_BYTES = 2_000_000
 
 app = FastAPI(title="Fib Catcher")
-lock = threading.Lock()  # one turn at a time, so a double click cannot score twice
+# One request at a time per match, so a double click cannot score twice.
+locks = defaultdict(threading.Lock)
 
 
 class NewMatch(BaseModel):
@@ -38,8 +46,8 @@ def public_view(match_id, state):
         "match_id": match_id,
         "turn": state["turn"],
         "round": state["round_number"],
-        "max_rounds": game.MAX_ROUNDS,
-        "win_score": game.WIN_SCORE,
+        "max_rounds": config.MAX_ROUNDS,
+        "win_score": config.WIN_SCORE,
         "player_score": state["player_score"],
         "ai_score": state["ai_score"],
         "last": state["last"],
@@ -48,11 +56,34 @@ def public_view(match_id, state):
     if over:
         view["result"] = state["result"]
         view["lies"] = state["lies"]
+    elif graph.waiting_at(match_id) == "wait_for_round":
+        view["needs_round"] = True
     else:
+        view["source"] = state["source"]
         view["statement"] = state["statements"][state["index"]]["text"]
         view["statement_number"] = state["index"] + 1
         view["statement_count"] = len(state["statements"])
     return view
+
+
+def current_state(match_id, turn):
+    """Return the match state, or an error if this turn is not the current one."""
+    state = graph.get_state(match_id)
+    if not state:
+        raise HTTPException(404, "Match not found. Start a new one.")
+    if graph.waiting_at(match_id) != "play" or turn != state["turn"]:
+        raise HTTPException(409, "That turn has already been played.")
+    return state
+
+
+def call_voice(function, *args):
+    try:
+        return function(*args)
+    except sarvam.KeyMissing as error:
+        raise HTTPException(503, "Voice is not set up on the server.") from error
+    except Exception as error:
+        log.exception("Sarvam voice call failed")
+        raise HTTPException(502, "The voice service did not respond.") from error
 
 
 @app.get("/")
@@ -60,9 +91,13 @@ def home():
     return FileResponse(Path(__file__).parent / "static" / "index.html")
 
 
-@app.get("/api/topics")
-def list_topics():
-    return rounds.topics()
+@app.get("/api/setup")
+def setup():
+    return {
+        "topics": rounds.topics(),
+        "max_rounds": config.MAX_ROUNDS,
+        "win_score": config.WIN_SCORE,
+    }
 
 
 @app.post("/api/matches")
@@ -73,16 +108,43 @@ def new_match(body: NewMatch):
     return public_view(match_id, graph.start_match(match_id, body.topic))
 
 
+@app.post("/api/matches/{match_id}/rounds")
+def next_round(match_id: str):
+    """Write the next round. This can take several seconds."""
+    if not graph.get_state(match_id):
+        raise HTTPException(404, "Match not found. Start a new one.")
+    with locks[match_id]:
+        if graph.waiting_at(match_id) != "wait_for_round":
+            raise HTTPException(409, "This round has already started.")
+        return public_view(match_id, graph.next_round(match_id))
+
+
 @app.post("/api/matches/{match_id}/turns")
 def play_turn(match_id: str, body: Turn):
-    with lock:
-        state = graph.get_state(match_id)
-        if not state:
-            raise HTTPException(404, "Match not found. Start a new one.")
-        if "result" in state or body.turn != state["turn"]:
-            raise HTTPException(409, "That turn has already been played.")
+    current_state(match_id, body.turn)
+    with locks[match_id]:
+        current_state(match_id, body.turn)
         state = graph.take_turn(match_id, body.objected, body.explanation)
     return public_view(match_id, state)
+
+
+@app.get("/api/matches/{match_id}/audio")
+def statement_audio(match_id: str, turn: int):
+    state = current_state(match_id, turn)
+    path = call_voice(voice.speak, state["statements"][state["index"]]["text"])
+    return FileResponse(path, media_type="audio/mpeg")
+
+
+@app.post("/api/matches/{match_id}/transcript")
+async def objection_transcript(match_id: str, turn: int, request: Request):
+    current_state(match_id, turn)
+    audio = await request.body()
+    if not audio:
+        raise HTTPException(400, "The recording is empty.")
+    if len(audio) > MAX_RECORDING_BYTES:
+        raise HTTPException(413, "The recording is too long.")
+    content_type = request.headers.get("content-type", "audio/webm")
+    return {"text": await run_in_threadpool(call_voice, voice.transcribe, audio, content_type)}
 
 
 if __name__ == "__main__":
