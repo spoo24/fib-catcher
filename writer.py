@@ -4,6 +4,7 @@ import json
 import random
 
 import sarvam
+import usage
 
 MODEL = "sarvam-105b"
 ATTEMPTS = 2
@@ -32,10 +33,7 @@ Rules:
 - Only use facts that experts agree on and that will not change from year to year.
 - Avoid medical, legal and investment advice, politics, religion and news.
 - No formulas, symbols, lists or abbreviations that are hard to say aloud.
-- Do not repeat or rephrase any of these: {avoid}
-
-Reply with only JSON in this shape:
-{{"facts": [{{"truth": "...", "explanation": "..."}}]}}"""
+- Do not repeat or rephrase any of these: {avoid}"""
 
 LIAR_PROMPT = """You write lies for a game where players must spot false statements about {topic}.
 
@@ -57,20 +55,38 @@ Bad lie: "Seasons are caused by the tilt of the Moon's axis."
 Facts:
 {facts}
 
-Reply with only JSON in this shape, using the same ids:
-{{"lies": [{{"id": 1, "text": "..."}}]}}"""
+Use the same id for each rewritten fact."""
 
 
-def _ask(prompt, read):
-    """Call the model and pass its JSON to `read`. Try again if the reply is unusable."""
+def _list_schema(name, count, fields):
+    """A strict schema for {name: [...]} with exactly `count` items."""
+    item = {"type": "object", "properties": fields, "required": list(fields),
+            "additionalProperties": False}
+    items = {"type": "array", "items": item, "minItems": count, "maxItems": count}
+    return {"type": "json_schema", "json_schema": {
+        "name": name,
+        "strict": True,
+        "schema": {"type": "object", "properties": {name: items}, "required": [name],
+                   "additionalProperties": False},
+    }}
+
+
+def _ask(step, prompt, schema, read):
+    """Call the model and pass its JSON to `read`. Try again if the reply is unusable.
+
+    The schema fixes the shape. `read` checks what a schema cannot, such as repeats.
+    """
     for attempt in range(1, ATTEMPTS + 1):
-        response = sarvam.get_client().chat.completions(
-            model=MODEL,
-            messages=[{"role": "user", "content": prompt}],
-            reasoning_effort=None,
-            response_format={"type": "json_object"},
-            max_tokens=1500,
-        )
+        with usage.measure(step, MODEL) as call:
+            response = sarvam.get_client().chat.completions(
+                model=MODEL,
+                messages=[{"role": "user", "content": prompt}],
+                reasoning_effort=None,
+                response_format=schema,
+                max_tokens=1500,
+            )
+            if response.usage:
+                call.update(usage.llm(MODEL, response.usage))
         try:
             return read(json.loads(response.choices[0].message.content))
         except (ValueError, KeyError, TypeError, AttributeError):
@@ -102,7 +118,9 @@ def write_facts(topic, difficulty, count, avoid):
         topic=topic, level=LEVELS[difficulty], count=count,
         avoid=json.dumps(avoid, ensure_ascii=False) if avoid else "nothing yet",
     )
-    return _ask(prompt, read)
+    schema = _list_schema("facts", count, {
+        "truth": {"type": "string"}, "explanation": {"type": "string"}})
+    return _ask("teacher", prompt, schema, read)
 
 
 def add_lies(topic, difficulty, facts):
@@ -123,4 +141,7 @@ def add_lies(topic, difficulty, facts):
         topic=topic, level=LIE_LEVELS[difficulty],
         facts="\n".join(f"{i + 1}. {facts[i]['truth']}" for i in chosen),
     )
-    return _ask(prompt, read)
+    schema = _list_schema("lies", len(chosen), {
+        "id": {"type": "integer", "enum": [i + 1 for i in chosen]},
+        "text": {"type": "string"}})
+    return _ask("liar", prompt, schema, read)

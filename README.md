@@ -30,7 +30,7 @@ pip install -r requirements.txt
 python server.py
 ```
 
-For voice, create a `.env` file with your Sarvam key: `SARVAM_API_KEY=your_key_here`. Without it, the game still works as text with handwritten rounds. Set `ROUND_SOURCE` in `config.py` to `"saved"` to play without LLM calls.
+For voice, create a `.env` file with your Sarvam key: `SARVAM_API_KEY=your_key_here`. Without it, the game still works as text with handwritten rounds. `ROUND_SOURCE` in `config.py` chooses between handwritten, saved and new AI rounds.
 
 Open http://127.0.0.1:8000.
 
@@ -67,6 +67,7 @@ graph TD
 | `config.py` | Settings: rounds, statements per round, winning score |
 | `game.py` | Scoring and win rules |
 | `writer.py` | Teacher and Liar prompts (Sarvam 105B) |
+| `usage.py` | Records tokens, time and cost of every call in `usage.jsonl` |
 | `rounds.py`, `rounds.json` | Handwritten rounds and saved AI rounds |
 | `voice.py` | Sarvam voice: Bulbul v4 Flash speaks, Saaras v4 listens |
 | `audio/` | Saved clips, so each statement is paid for once |
