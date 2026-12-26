@@ -11,7 +11,7 @@ Pick a topic. A match has 2 rounds of 3 statements, and 1 or 2 statements in eac
 | What happens | You | AI |
 |---|---|---|
 | You catch a lie | +10 | 0 |
-| You explain it correctly (coming soon) | +5 | 0 |
+| You explain it correctly | +5 | 0 |
 | A lie slips past | 0 | +10 |
 | You object to something true | 0 | +5 |
 
@@ -67,7 +67,11 @@ graph TD
 | `config.py` | Settings: rounds, statements per round, winning score |
 | `game.py` | Scoring and win rules |
 | `writer.py` | Teacher and Liar prompts (Sarvam 105B) |
+| `judge.py` | Sarvam Prism decides whether an explanation is right |
+| `evals/` | Scores the judge on hand-labelled explanations |
+| `reactions.py` | What the AI says after each turn |
 | `usage.py` | Records tokens, time and cost of every call in `usage.jsonl` |
+| `similar.py` | Spots repeated facts |
 | `rounds.py`, `rounds.json` | Handwritten rounds and saved AI rounds |
 | `voice.py` | Sarvam voice: Bulbul v4 Flash speaks, Saaras v4 listens |
 | `audio/` | Saved clips, so each statement is paid for once |
@@ -77,6 +81,6 @@ graph TD
 ## Next
 
 - [x] Voice: the AI speaks and the player objects aloud
-- [ ] Judge that scores explanations
+- [x] Judge that scores explanations
 - [x] AI-generated lessons and lies
 - [ ] Checker that verifies each round before it is played
