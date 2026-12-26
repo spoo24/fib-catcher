@@ -19,11 +19,10 @@
   .scores { display: flex; justify-content: space-between; font-size: 22px; font-weight: 700; }
   .muted { color: #5c6069; }
   #statement { font-size: 26px; line-height: 1.35; min-height: 110px; margin: 16px 0; }
-  #feedback { min-height: 84px; padding: 12px 16px; border-left: 4px solid #a9adb5; background: #fff; }
-  #feedback.good { border-color: #26834a; }
-  #feedback.bad { border-color: #c22f2f; }
   textarea { width: 100%; font: inherit; padding: 10px; border-radius: 8px; }
   li { margin-bottom: 16px; }
+  details { margin-top: 32px; }
+  summary { cursor: pointer; color: #5c6069; }
   table { border-collapse: collapse; width: 100%; margin-bottom: 8px; }
   th, td { text-align: right; padding: 6px 8px; border-bottom: 1px solid #d5d1c6; }
   th:first-child, td:first-child { text-align: left; }
@@ -56,7 +55,7 @@
       </div>
     </div>
     <div id="held" class="row" hidden>
-      <button id="resume">Continue the lesson</button>
+      <button id="resume">Try again</button>
     </div>
     <form id="explain" hidden>
       <label for="why">Why is it wrong?</label>
@@ -66,7 +65,6 @@
         <button type="button" class="cancel">Cancel</button>
       </div>
     </form>
-    <p id="feedback" aria-live="polite"></p>
   </section>
 
   <section id="end" hidden>
@@ -74,15 +72,15 @@
     <p id="final"></p>
     <h2>Every lie, corrected</h2>
     <ol id="lies"></ol>
-    <div id="usage">
-      <h2>What this match cost</h2>
+    <button id="again">Play again</button>
+    <details id="usage">
+      <summary id="usage-summary"></summary>
       <table>
         <thead><tr><th>Step</th><th>Calls</th><th>Tokens</th><th>Time</th><th>Cost</th></tr></thead>
         <tbody id="usage-rows"></tbody>
       </table>
       <p class="muted">Estimated from Sarvam's list prices, without GST. Saved clips and rounds are free.</p>
-    </div>
-    <button id="again">Play again</button>
+    </details>
   </section>
 
   <p id="error" role="alert"></p>
@@ -90,14 +88,18 @@
 <script>
 const $ = (id) => document.getElementById(id);
 const GRACE_MS = 2000;            // time to object after a statement ends
+const SILENCE_MS = 1500;          // stop listening after this much quiet
+const NO_SPEECH_MS = 7000;        // give up if the player says nothing
+const READ_MS = 4000;             // time to read a line if voice is not available
 const MAX_RECORDING_MS = 20000;   // Saaras accepts up to 30 seconds
 
 const audio = new Audio();
 let match = null;
 let clip = 0;         // changes whenever speech or recording should stop
 let timer = null;
+let silenceCheck = null;
 let recorder = null;
-let upcoming = null;  // the next round, requested while the player reads the verdict
+let upcoming = null;  // the next round, requested while the AI reacts
 
 async function api(path, body) {
   const options = body && {
@@ -142,6 +144,7 @@ function matchUrl(action) {
 function stopAll() {
   clip++;
   clearTimeout(timer);
+  clearInterval(silenceCheck);
   audio.pause();
   if (recorder) {
     recorder.stream.getTracks().forEach((track) => track.stop());
@@ -150,27 +153,72 @@ function stopAll() {
   $("status").textContent = "";
 }
 
+// Plays one clip to the end. Rejects if it cannot be played.
+async function playClip(url, id) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error("No voice");
+  const blob = await response.blob();
+  if (id !== clip) return;
+  URL.revokeObjectURL(audio.src);
+  audio.src = URL.createObjectURL(blob);
+  await new Promise((resolve, reject) => {
+    audio.onended = resolve;
+    audio.onerror = reject;
+    audio.play().catch(reject);
+  });
+}
+
 async function speak() {
   stopAll();
   const id = clip;
-  $("status").textContent = "Loading voice...";
+  $("status").textContent = "The AI is speaking...";
   try {
-    const response = await fetch(matchUrl("audio"));
-    if (!response.ok) throw new Error();
-    const blob = await response.blob();
+    await playClip(matchUrl("audio"), id);
     if (id !== clip) return;
-    URL.revokeObjectURL(audio.src);
-    audio.src = URL.createObjectURL(blob);
-    audio.onended = () => {
-      if (id !== clip) return;
-      $("status").textContent = "Last chance to object...";
-      timer = setTimeout(() => sendTurn(false), GRACE_MS);
-    };
-    $("status").textContent = "The AI is speaking...";
-    await audio.play();
+    $("status").textContent = "Last chance to object...";
+    timer = setTimeout(() => sendTurn(false), GRACE_MS);
   } catch {
     if (id === clip) $("status").textContent = "Voice is not available. Read the statement instead.";
   }
+}
+
+// The AI says its catchphrase and correction, then the lesson moves on by itself.
+async function react(lines) {
+  const id = clip;
+  for (let part = 0; part < lines.length; part++) {
+    try {
+      await playClip(`${matchUrl("reaction")}&part=${part}`, id);
+    } catch {
+      // Without voice, show the line instead so the player still learns the answer.
+      if (id === clip) $("status").textContent = lines[part];
+      await new Promise((resolve) => setTimeout(resolve, READ_MS));
+    }
+    if (id !== clip) return;
+  }
+  advance();
+}
+
+// Ends the recording once the player has spoken and then gone quiet.
+function stopWhenQuiet(stream) {
+  const context = new AudioContext();
+  const analyser = context.createAnalyser();
+  context.createMediaStreamSource(stream).connect(analyser);
+  const samples = new Float32Array(analyser.fftSize);
+  const started = performance.now();
+  let background = 1;
+  let lastSpeech = null;
+  silenceCheck = setInterval(() => {
+    analyser.getFloatTimeDomainData(samples);
+    const level = Math.sqrt(samples.reduce((sum, x) => sum + x * x, 0) / samples.length);
+    background = Math.min(background, level);
+    const now = performance.now();
+    if (level > Math.max(0.01, background * 3)) lastSpeech = now;
+    if (lastSpeech ? now - lastSpeech > SILENCE_MS : now - started > NO_SPEECH_MS) {
+      clearInterval(silenceCheck);
+      context.close();
+      finishObjection();
+    }
+  }, 100);
 }
 
 async function startObjection() {
@@ -188,6 +236,7 @@ async function startObjection() {
     recorder.start();
     recorder.startedAt = performance.now();
     timer = setTimeout(finishObjection, MAX_RECORDING_MS);
+    stopWhenQuiet(stream);
     $("done").hidden = false;
     $("status").textContent = "Listening...";
   } catch {
@@ -224,35 +273,18 @@ function finishObjection() {
   });
 }
 
-function feedback(last, said) {
-  const messages = {
-    caught: `Caught it! +${last.player_points} to you. ${last.truth}`,
-    wrong_objection: `That one was true. +${last.ai_points} to the AI. ${last.explanation || ""}`,
-    missed: `A lie slipped past you. +${last.ai_points} to the AI. You will see it at the end.`,
-  };
-  $("feedback").textContent =
-    (said ? `You said: "${said}". ` : "") + (messages[last.outcome] || "");
-  $("feedback").className =
-    last.outcome === "caught" ? "good" : messages[last.outcome] ? "bad" : "";
-}
-
-function render(view, said = "") {
+function render(view) {
   stopAll();
   match = view;
-  if (view.over) return renderEnd(view);
   upcoming = view.needs_round ? requestRound() : null;
   show("game");
   $("why").value = "";
   $("player").textContent = `You ${view.player_score}`;
   $("ai").textContent = `AI ${view.ai_score}`;
-  feedback(view.last, said);
-  // After an objection, wait so the player can read the verdict.
-  if (["caught", "wrong_objection"].includes(view.last.outcome)) {
-    $("statement").textContent = view.last.statement;
-    panel("held");
-  } else {
-    advance();
-  }
+  const lines = view.last.speech || [];
+  if (!lines.length) return advance();
+  panel(null);
+  react(lines);
 }
 
 function requestRound() {
@@ -263,6 +295,11 @@ function requestRound() {
 
 // Moves to the next statement, waiting for a new round if one is needed.
 async function advance() {
+  if (match.over) {
+    // Ask again, so the cost includes the last reaction.
+    try { match = await api(`/api/matches/${match.match_id}`); } catch { /* keep what we have */ }
+    return renderEnd(match);
+  }
   if (match.needs_round) {
     panel(null);
     $("statement").textContent = "";
@@ -272,7 +309,7 @@ async function advance() {
       upcoming ??= requestRound();
       match = await upcoming;
     } catch (error) {
-      $("status").textContent = `${error.message} Press continue to try again.`;
+      $("status").textContent = `${error.message} `;
       panel("held");
       return;
     } finally {
@@ -306,11 +343,26 @@ function renderEnd(view) {
     item.append(said, truth);
     return item;
   }));
-  $("usage").hidden = view.usage.calls === 0;
-  const total = { ...view.usage, step: "Total" };
-  $("usage-rows").replaceChildren(...[...view.usage.steps, total].map((step) => {
+  renderUsage(view.usage);
+}
+
+function renderUsage(usage) {
+  $("usage").hidden = !usage || usage.calls === 0;
+  if ($("usage").hidden) return;
+  $("usage").open = false;
+  $("usage-summary").textContent =
+    `Behind the scenes: ${usage.calls} AI ${usage.calls === 1 ? "call" : "calls"}, ₹${usage.cost.toFixed(2)}`;
+  const names = {
+    teacher: "Wrote the lesson (Sarvam 105B)",
+    liar: "Wrote the lies (Sarvam 105B)",
+    speak: "AI voice (Bulbul v4 Flash)",
+    listen: "Heard you (Saaras v4)",
+    judge: "Judged your explanation (Sarvam Prism)",
+  };
+  const total = { ...usage, step: "Total" };
+  $("usage-rows").replaceChildren(...[...usage.steps, total].map((step) => {
     const row = document.createElement("tr");
-    const cells = [step.step, step.calls, step.tokens || "", `${step.seconds.toFixed(1)}s`,
+    const cells = [names[step.step] || step.step, step.calls, step.tokens || "", `${step.seconds.toFixed(1)}s`,
                    `₹${step.cost.toFixed(3)}`];
     row.append(...cells.map((value) => {
       const cell = document.createElement(step === total ? "th" : "td");
@@ -323,7 +375,7 @@ function renderEnd(view) {
 
 async function playTurn(objected, explanation = "") {
   const body = { turn: match.turn, objected, explanation: explanation.slice(0, 1000) };
-  render(await api(`/api/matches/${match.match_id}/turns`, body), explanation);
+  render(await api(`/api/matches/${match.match_id}/turns`, body));
 }
 
 function sendTurn(objected, explanation) {
