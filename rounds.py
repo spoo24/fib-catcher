@@ -6,6 +6,7 @@ import uuid
 from pathlib import Path
 
 import config
+from similar import is_repeat
 
 ROUNDS = json.loads(Path(__file__).with_name("rounds.json").read_text(encoding="utf-8"))
 AI_ROUNDS_FILE = Path(__file__).with_name("ai_rounds.jsonl")  # one round per line
@@ -35,13 +36,20 @@ def topics():
     return sorted({r["topic"] for r in ROUNDS})
 
 
-def pick_round(topic, difficulty, used_ids):
-    """Return an unused round closest to the difficulty, or None if none are left."""
+def pick_round(topic, difficulty, used_ids, seen=()):
+    """Return an unused round closest to the difficulty, or None if none are left.
+
+    Rounds that repeat facts already `seen` in this match are the last choice.
+    """
     pool = ROUNDS if config.ROUND_SOURCE == "handwritten" else ROUNDS + ai_rounds()
     options = [r for r in pool if r["topic"] == topic and r["id"] not in used_ids]
     if not options:
         return None
-    return min(options, key=lambda r: (abs(r["difficulty"] - difficulty), random.random()))
+    return min(options, key=lambda r: (
+        sum(is_repeat(s["truth"], seen) for s in r["statements"]),
+        abs(r["difficulty"] - difficulty),
+        random.random(),
+    ))
 
 
 def shorten(statements, count):

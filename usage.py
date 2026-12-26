@@ -17,6 +17,7 @@ log = logging.getLogger("fibcatcher")
 # 25 December 2026. The sarvam-105b price is introductory until the end of 2026.
 LLM_PRICES = {  # per 1 million tokens
     "sarvam-105b": {"input": 10, "cached": 0.25, "output": 25},
+    "sarvam-prism": {"input": 4},  # output is free
 }
 SPEAK_PRICE = 2.00 / 1000  # per character
 LISTEN_PRICE = 0.49 / 60   # per second
@@ -75,6 +76,12 @@ def llm(model, reported):
             + reported.completion_tokens * prices["output"]) / 1_000_000
     return {"input_tokens": reported.prompt_tokens, "cached_tokens": cached,
             "output_tokens": reported.completion_tokens, "cost": cost}
+
+
+def decision(model, reported):
+    """Tokens and cost of a Prism decision. Only input tokens are billed."""
+    tokens = reported.input_tokens
+    return {"input_tokens": tokens, "cost": tokens * LLM_PRICES[model]["input"] / 1_000_000}
 
 
 def speech(text):
