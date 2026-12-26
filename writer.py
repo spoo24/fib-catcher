@@ -5,6 +5,7 @@ import random
 
 import sarvam
 import usage
+from similar import is_repeat
 
 MODEL = "sarvam-105b"
 ATTEMPTS = 2
@@ -21,9 +22,29 @@ LIE_LEVELS = {
     3: "Make it subtle. Only someone who understands the topic should spot it.",
 }
 
+# Code picks areas at random, so rounds stay varied and on topic.
+AREAS = {
+    "AI and Tech": [
+        "how language models write text", "training data and learning", "neural networks",
+        "computer vision", "speech recognition", "recommendation systems", "encryption",
+        "passwords and online security", "how the internet moves data", "web browsers",
+        "search engines", "databases", "computer memory and storage", "processors and chips",
+        "operating systems", "programming languages", "GPS and location", "wireless networks",
+        "cloud computing", "robots and sensors", "data compression", "open source software",
+    ],
+    "Everyday Science": [
+        "light and colour", "sound", "heat and temperature", "electricity", "magnets",
+        "gravity and motion", "friction", "air pressure", "weather and clouds", "oceans and tides",
+        "the Moon", "the Sun and planets", "stars", "rocks and volcanoes", "plants",
+        "insects", "birds", "sea animals", "materials such as glass and metal",
+        "cooking and kitchen chemistry", "water and ice", "sight, hearing and smell",
+    ],
+}
+
 TEACHER_PROMPT = """You are a teacher giving a short spoken lesson about {topic} to {level}.
 
-Write exactly {count} facts, each about a different and interesting point.
+Write exactly {count} facts, one for each of these areas:
+{areas}
 
 For each fact give:
 - "truth": one true, well-established sentence, under 25 words, easy to say aloud.
@@ -101,24 +122,40 @@ def _sentence(value):
     return text
 
 
-def write_facts(topic, difficulty, count, avoid):
-    """Teacher: return `count` true statements, none of them lies yet."""
+def _choose(facts, count, seen, recent):
+    """Take `count` different facts. Never repeat this match, and prefer new to recent ones."""
+    different = []
+    for fact in facts:
+        if not is_repeat(fact["truth"], seen + [other["truth"] for other in different]):
+            different.append(fact)
+    different.sort(key=lambda fact: is_repeat(fact["truth"], recent))  # new ones first
+    if len(different) < count:
+        raise ValueError("Not enough different facts")
+    return different[:count]
+
+
+def write_facts(topic, difficulty, count, seen, recent):
+    """Teacher: return `count` true statements, none of them lies yet.
+
+    `seen` are the facts already used in this match, `recent` those from earlier matches.
+    """
+    # Ask for twice as many as needed, so code can drop repeats without another call.
+    areas = random.sample(AREAS[topic], min(count * 2, len(AREAS[topic])))
     def read(data):
         facts = [{
             "text": _sentence(fact["truth"]),
             "is_lie": False,
             "truth": _sentence(fact["truth"]),
             "explanation": _sentence(fact["explanation"]),
-        } for fact in data["facts"][:count]]
-        if len({fact["truth"] for fact in facts}) != count:
-            raise ValueError("Wrong number of facts")
-        return facts
+        } for fact in data["facts"]]
+        return _choose(facts, count, seen, recent)
 
     prompt = TEACHER_PROMPT.format(
-        topic=topic, level=LEVELS[difficulty], count=count,
-        avoid=json.dumps(avoid, ensure_ascii=False) if avoid else "nothing yet",
+        topic=topic, level=LEVELS[difficulty], count=len(areas),
+        areas="\n".join(f"- {area}" for area in areas),
+        avoid=json.dumps(seen + recent, ensure_ascii=False) if seen or recent else "nothing yet",
     )
-    schema = _list_schema("facts", count, {
+    schema = _list_schema("facts", len(areas), {
         "truth": {"type": "string"}, "explanation": {"type": "string"}})
     return _ask("teacher", prompt, schema, read)
 

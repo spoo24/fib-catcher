@@ -17,6 +17,8 @@ from langgraph.types import Command, interrupt
 
 import config
 import game
+import judge as prism
+import reactions
 import rounds
 import usage
 import writer
@@ -29,13 +31,14 @@ class MatchState(TypedDict, total=False):
     difficulty: int
     round_number: int
     used_ids: list
+    seen: list          # facts already used in this match
     statements: list
     source: str         # who wrote the round: "ai" or "saved"
     index: int          # position of the current statement in the round
     turn: int           # counts every statement, so repeated clicks can be rejected
     objected: bool
     explanation: str
-    explained: bool
+    verdict: str        # what the judge said about the explanation, or ""
     player_score: int
     ai_score: int
     last: dict          # result of the previous statement
@@ -53,7 +56,7 @@ def teacher(state):
     try:
         facts = writer.write_facts(
             state["topic"], state["difficulty"], config.STATEMENTS_PER_ROUND,
-            rounds.recent_facts(state["topic"]),
+            state["seen"], rounds.recent_facts(state["topic"]),
         )
     except Exception:
         log.exception("Teacher failed, using a saved round")
@@ -74,19 +77,22 @@ def liar(state):
         "index": 0,
         "round_number": state["round_number"] + 1,
         "used_ids": state["used_ids"] + [round_id],
+        "seen": state["seen"] + [s["truth"] for s in statements],
     }
 
 
 def saved_round(state):
-    chosen = rounds.pick_round(state["topic"], state["difficulty"], state["used_ids"])
+    chosen = rounds.pick_round(state["topic"], state["difficulty"], state["used_ids"], state["seen"])
     if chosen is None:
         return {"statements": []}
+    statements = rounds.shorten(chosen["statements"], config.STATEMENTS_PER_ROUND)
     return {
-        "statements": rounds.shorten(chosen["statements"], config.STATEMENTS_PER_ROUND),
+        "statements": statements,
         "source": "saved",
         "index": 0,
         "round_number": state["round_number"] + 1,
         "used_ids": state["used_ids"] + [chosen["id"]],
+        "seen": state["seen"] + [s["truth"] for s in statements],
     }
 
 
@@ -97,16 +103,27 @@ def play(state):
 
 
 def judge(state):
-    # Placeholder: Sarvam Prism will score the explanation here.
-    return {"explained": False}
+    statement = state["statements"][state["index"]]
+    if not state["explanation"].strip():
+        return {"verdict": "vague"}
+    try:
+        verdict = prism.judge_explanation(
+            statement["text"], statement["truth"], state["explanation"])
+    except Exception:
+        # The player keeps the points for catching the lie.
+        log.exception("Judge failed, no bonus given")
+        verdict = "unavailable"
+    return {"verdict": verdict}
 
 
 def score(state):
     statement = state["statements"][state["index"]]
     outcome, player_points, ai_points = game.score_turn(
-        statement["is_lie"], state["objected"], state.get("explained", False)
+        statement["is_lie"], state["objected"], state["verdict"] == "correct"
     )
-    last = {"outcome": outcome, "player_points": player_points, "ai_points": ai_points}
+    last = {"outcome": outcome, "player_points": player_points, "ai_points": ai_points,
+            "verdict": state["verdict"],
+            "speech": reactions.speech(outcome, state["verdict"], statement)}
     if state["objected"]:
         last["statement"] = statement["text"]
         last["truth"] = statement["truth"]
@@ -126,7 +143,7 @@ def score(state):
         "lies": lies,
         "index": state["index"] + 1,
         "turn": state["turn"] + 1,
-        "explained": False,
+        "verdict": "",
     }
 
 
@@ -216,8 +233,8 @@ def waiting_at(match_id):
 
 def start_match(match_id, topic):
     return _run(match_id, {
-        "topic": topic, "difficulty": 1, "round_number": 0, "used_ids": [],
-        "turn": 0, "player_score": 0, "ai_score": 0, "last": {}, "lies": [],
+        "topic": topic, "difficulty": 1, "round_number": 0, "used_ids": [], "seen": [],
+        "turn": 0, "player_score": 0, "ai_score": 0, "last": {}, "lies": [], "verdict": "",
     })
 
 

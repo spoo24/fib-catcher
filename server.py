@@ -57,7 +57,8 @@ def public_view(match_id, state):
     if over:
         view["result"] = state["result"]
         view["lies"] = state["lies"]
-        view["usage"] = usage.summary(match_id)
+        if config.SHOW_USAGE:
+            view["usage"] = usage.summary(match_id)
     elif graph.waiting_at(match_id) == "wait_for_round":
         view["needs_round"] = True
     else:
@@ -91,7 +92,9 @@ def call_voice(match_id, function, *args):
 
 @app.get("/")
 def home():
-    return FileResponse(Path(__file__).parent / "static" / "index.html")
+    # no-cache makes the browser check for a newer page every time.
+    return FileResponse(Path(__file__).parent / "static" / "index.html",
+                        headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/api/setup")
@@ -128,12 +131,34 @@ def play_turn(match_id: str, body: Turn):
     with locks[match_id]:
         current_state(match_id, body.turn)
         state = graph.take_turn(match_id, body.objected, body.explanation)
+    return public_view(match_id, state)
+
+
+@app.get("/api/matches/{match_id}")
+def get_match(match_id: str):
+    """The page asks for this at the end, once every reaction has been counted."""
+    state = graph.get_state(match_id)
+    if not state:
+        raise HTTPException(404, "Match not found. Start a new one.")
     view = public_view(match_id, state)
     if view["over"]:
-        total = view["usage"]
+        total = usage.summary(match_id)
         log.info("match %s total: %d calls, %d tokens, Rs %.2f without GST",
                  match_id[:8], total["calls"], total["tokens"], total["cost"])
     return view
+
+
+@app.get("/api/matches/{match_id}/reaction")
+def reaction_audio(match_id: str, turn: int, part: int = Query(ge=0)):
+    """One line of what the AI says about the previous turn."""
+    state = graph.get_state(match_id)
+    if not state:
+        raise HTTPException(404, "Match not found. Start a new one.")
+    lines = state["last"].get("speech", [])
+    if turn != state["turn"] or part >= len(lines):
+        raise HTTPException(409, "There is nothing to say for that turn.")
+    path = call_voice(match_id, voice.speak, lines[part])
+    return FileResponse(path, media_type="audio/mpeg")
 
 
 @app.get("/api/matches/{match_id}/audio")
