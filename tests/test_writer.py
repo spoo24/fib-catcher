@@ -125,3 +125,37 @@ def test_handwritten_mode_ignores_ai_rounds(monkeypatch):
     assert rounds.pick_round("AI and Tech", 1, used) is not None
     monkeypatch.setattr(config, "ROUND_SOURCE", "handwritten")
     assert rounds.pick_round("AI and Tech", 1, used) is None
+
+
+def named_facts(*truths):
+    return json.dumps({"facts": [{"truth": t, "explanation": "Why."} for t in truths]})
+
+
+def test_match_never_repeats_a_fact_even_if_the_teacher_does(llm):
+    spin = "Earth spins on its axis once every twenty four hours."
+    again = "Earth spins once on its axis every twenty four hours."
+    llm.replies += [named_facts(spin, "Magnets attract iron.", "Ice floats on water."), LIE_REPLY]
+    view = start("Everyday Science")
+    llm.replies += [named_facts(again, "Bees see ultraviolet light.", "Owls hunt at night.",
+                                "Bees can see ultraviolet light.", "Lava is melted rock."),
+                    LIE_REPLY]
+    while not view.get("needs_round"):
+        view = client.post(f"/api/matches/{view['match_id']}/turns",
+                           json={"turn": view["turn"], "objected": False}).json()
+    client.post(f"/api/matches/{view['match_id']}/rounds")
+    truths = [s["truth"] for s in rounds.ai_rounds()[1]["statements"]]
+    assert truths == ["Bees see ultraviolet light.", "Owls hunt at night.", "Lava is melted rock."]
+
+
+def test_facts_from_earlier_matches_are_the_last_choice():
+    facts = [{"truth": t} for t in ("Ice floats on water.", "Owls hunt at night.", "Lava is hot.")]
+    chosen = writer._choose(facts, 2, seen=[], recent=["Ice floats on water."])
+    assert [f["truth"] for f in chosen] == ["Owls hunt at night.", "Lava is hot."]
+
+
+def test_saved_round_avoids_facts_already_seen(monkeypatch):
+    first = rounds.pick_round("AI and Tech", 1, [])
+    copy = {**first, "id": "copy"}
+    monkeypatch.setattr(rounds, "ROUNDS", [first, copy, rounds.ROUNDS[-1]])
+    seen = [s["truth"] for s in first["statements"]]
+    assert rounds.pick_round("AI and Tech", 1, [first["id"]], seen)["id"] == rounds.ROUNDS[-1]["id"]

@@ -67,6 +67,15 @@ def test_wrong_turn_or_match_costs_nothing(match, sarvam):
     assert sarvam == []
 
 
+def test_reaction_is_spoken_for_the_turn_just_played(match, sarvam):
+    assert client.get(f"{match}/reaction?turn=0&part=0").status_code == 409
+    last = client.post(f"{match}/turns", json={"turn": 0, "objected": True}).json()["last"]
+    assert client.get(f"{match}/reaction?turn=1&part=0").status_code == 200
+    assert sarvam[-1]["text"] == last["speech"][0]
+    missing = len(last["speech"])
+    assert client.get(f"{match}/reaction?turn=1&part={missing}").status_code == 409
+
+
 def test_missing_key_is_a_clear_error(match, monkeypatch):
     def missing():
         raise sarvam_module.KeyMissing("no key")

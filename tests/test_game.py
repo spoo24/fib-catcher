@@ -128,3 +128,11 @@ def test_bad_requests():
     assert client.post("/api/matches", json={"topic": "Nope"}).status_code == 400
     response = client.post("/api/matches/nope/turns", json={"turn": 0, "objected": False})
     assert response.status_code == 404
+
+
+@pytest.mark.parametrize("shown", [True, False])
+def test_usage_can_be_hidden(monkeypatch, shown):
+    monkeypatch.setattr(config, "SHOW_USAGE", shown)
+    view = play_match("Everyday Science", lambda is_lie: False)
+    final = client.get(f"/api/matches/{view['match_id']}").json()
+    assert ("usage" in final) == shown
