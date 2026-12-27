@@ -15,5 +15,6 @@ def no_paid_calls(monkeypatch, tmp_path):
     monkeypatch.setattr(sarvam, "get_client", blocked)
     monkeypatch.setattr(config, "ROUND_SOURCE", "saved")
     monkeypatch.setattr(rounds, "AI_ROUNDS_FILE", tmp_path / "ai_rounds.jsonl")
+    monkeypatch.setattr(rounds, "CHECKS_FILE", tmp_path / "checks.jsonl")
     monkeypatch.setattr(usage, "USAGE_FILE", tmp_path / "usage.jsonl")
     monkeypatch.setattr(voice, "AUDIO_DIR", tmp_path)

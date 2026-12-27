@@ -1,9 +1,11 @@
 """The game flow as a LangGraph graph.
 
-wait_for_round -> teacher -> liar -> play -> judge -> score -> play, adapt or finish
+wait_for_round -> teacher -> liar -> checker -> play -> judge -> score -> play, adapt or finish
+
+The checker sends a wrong fact back to the teacher, and a bad lie back to the liar.
 
 The graph pauses at wait_for_round and at play until the browser responds.
-If the teacher or liar fails, saved_round supplies a saved round instead.
+If a step fails, or two versions are rejected, saved_round supplies a saved round instead.
 
 Run `python graph.py` to print the diagram as Mermaid text.
 """
@@ -16,6 +18,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 
 import config
+import checker as fact_checker
 import game
 import judge as prism
 import reactions
@@ -25,6 +28,8 @@ import writer
 
 log = logging.getLogger("fibcatcher")
 
+MAX_CHECKS = 2  # versions of a round to try before using a saved one
+
 
 class MatchState(TypedDict, total=False):
     topic: str
@@ -33,6 +38,7 @@ class MatchState(TypedDict, total=False):
     used_ids: list
     seen: list          # facts already used in this match
     statements: list
+    checks: int         # versions of this round the checker has seen
     source: str         # who wrote the round: "ai" or "saved"
     index: int          # position of the current statement in the round
     turn: int           # counts every statement, so repeated clicks can be rejected
@@ -49,7 +55,7 @@ class MatchState(TypedDict, total=False):
 def wait_for_round(state):
     # Pausing here lets the player see the last verdict while a round is written.
     interrupt({"waiting_for": "round"})
-    return {"statements": []}
+    return {"statements": [], "checks": 0}
 
 
 def teacher(state):
@@ -70,8 +76,30 @@ def liar(state):
     except Exception:
         log.exception("Liar failed, using a saved round")
         return {"statements": []}
+    return {"statements": statements}
+
+
+def checker(state):
+    statements = state["statements"]
+    try:
+        verdicts = fact_checker.check([s["text"] for s in statements])
+    except Exception:
+        log.exception("Checker failed, using a saved round")
+        return {"statements": [], "checks": MAX_CHECKS}
+    rounds.log_check(state["topic"], state["difficulty"], statements, verdicts)
+    rejected = [s for s, verdict in zip(statements, verdicts)
+                if verdict != ("false" if s["is_lie"] else "true")]
+    if rejected:
+        log.info("  checker rejected: %s", " | ".join(s["text"] for s in rejected))
+        if any(not s["is_lie"] for s in rejected):
+            return {"statements": [], "checks": state["checks"] + 1}  # a wrong fact
+        # Only the lies are bad, so give the liar the original facts again.
+        facts = [{**s, "text": s["truth"], "is_lie": False} for s in statements]
+        return {"statements": facts, "checks": state["checks"] + 1}
+
     round_id = rounds.save_ai_round(state["topic"], state["difficulty"], statements)
     return {
+        "checks": 0,
         "statements": statements,
         "source": "ai",
         "index": 0,
@@ -166,7 +194,15 @@ def after_teacher(state):
 
 
 def after_liar(state):
-    return "play" if state["statements"] else "saved_round"
+    return "checker" if state["statements"] else "saved_round"
+
+
+def after_checker(state):
+    if state["checks"] == 0:
+        return "play"
+    if state["checks"] >= MAX_CHECKS:
+        return "saved_round"
+    return "liar" if state["statements"] else "teacher"
 
 
 def after_saved_round(state):
@@ -191,12 +227,14 @@ def after_score(state):
 
 def build_graph():
     g = StateGraph(MatchState)
-    for node in (wait_for_round, teacher, liar, saved_round, play, judge, score, adapt, finish):
+    for node in (wait_for_round, teacher, liar, checker, saved_round, play, judge, score, adapt, finish):
         g.add_node(node.__name__, node)
     g.add_edge(START, "wait_for_round")
     g.add_conditional_edges("wait_for_round", after_wait, ["teacher", "saved_round"])
     g.add_conditional_edges("teacher", after_teacher, ["liar", "saved_round"])
-    g.add_conditional_edges("liar", after_liar, ["play", "saved_round"])
+    g.add_conditional_edges("liar", after_liar, ["checker", "saved_round"])
+    g.add_conditional_edges("checker", after_checker,
+                            ["play", "teacher", "liar", "saved_round"])
     g.add_conditional_edges("saved_round", after_saved_round, ["play", "finish"])
     g.add_conditional_edges("play", after_play, ["judge", "score"])
     g.add_edge("judge", "score")

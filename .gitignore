@@ -10,3 +10,6 @@ __pycache__/
 # Call log
 usage.jsonl
 /audio
+
+# Checker results
+checks.jsonl

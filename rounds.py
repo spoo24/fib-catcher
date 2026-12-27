@@ -12,6 +12,9 @@ ROUNDS = json.loads(Path(__file__).with_name("rounds.json").read_text(encoding="
 AI_ROUNDS_FILE = Path(__file__).with_name("ai_rounds.jsonl")  # one round per line
 
 
+CHECKS_FILE = Path(__file__).with_name("checks.jsonl")  # every checked round, good or bad
+
+
 def ai_rounds():
     if not AI_ROUNDS_FILE.exists():
         return []
@@ -19,12 +22,20 @@ def ai_rounds():
 
 
 def save_ai_round(topic, difficulty, statements):
-    """Save the round and return its id."""
+    """Save a round that passed the checker, and return its id."""
     new = {"id": f"ai-round-{uuid.uuid4().hex[:8]}", "topic": topic,
-           "difficulty": difficulty, "statements": statements}
+           "difficulty": difficulty, "checked": True, "statements": statements}
     with AI_ROUNDS_FILE.open("a", encoding="utf-8") as file:
         file.write(json.dumps(new, ensure_ascii=False) + "\n")
     return new["id"]
+
+
+def log_check(topic, difficulty, statements, verdicts):
+    """Keep every verdict, so we can measure how often the Teacher and Liar go wrong."""
+    line = {"topic": topic, "difficulty": difficulty, "statements": [
+        {**s, "verdict": verdict} for s, verdict in zip(statements, verdicts)]}
+    with CHECKS_FILE.open("a", encoding="utf-8") as file:
+        file.write(json.dumps(line, ensure_ascii=False) + "\n")
 
 
 def recent_facts(topic, limit=20):
@@ -41,7 +52,8 @@ def pick_round(topic, difficulty, used_ids, seen=()):
 
     Rounds that repeat facts already `seen` in this match are the last choice.
     """
-    pool = ROUNDS if config.ROUND_SOURCE == "handwritten" else ROUNDS + ai_rounds()
+    pool = ROUNDS if config.ROUND_SOURCE == "handwritten" else (
+        ROUNDS + [r for r in ai_rounds() if r.get("checked")])
     options = [r for r in pool if r["topic"] == topic and r["id"] not in used_ids]
     if not options:
         return None

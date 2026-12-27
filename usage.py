@@ -17,6 +17,7 @@ log = logging.getLogger("fibcatcher")
 # 25 December 2026. The sarvam-105b price is introductory until the end of 2026.
 LLM_PRICES = {  # per 1 million tokens
     "sarvam-105b": {"input": 10, "cached": 0.25, "output": 25},
+    "deepseekv4.1-flash-1214": {"input": 14, "cached": 0.25, "output": 55},
     "sarvam-prism": {"input": 4},  # output is free
 }
 SPEAK_PRICE = 2.00 / 1000  # per character

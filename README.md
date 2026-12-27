@@ -2,7 +2,7 @@
 
 A voice game where an AI teacher slips lies into its lessons and you interrupt to catch them. Built with Sarvam AI.
 
-**Status:** work in progress. The game is playable in the browser with voice and AI-written rounds. AI rounds are not fact-checked yet.
+**Status:** work in progress. The game is playable in the browser with voice and AI-written rounds.
 
 ## How to play
 
@@ -45,7 +45,11 @@ graph TD
     start([Start]) --> wait_for_round
     wait_for_round --> teacher
     teacher --> liar
-    liar --> play
+    liar --> checker
+    checker -->|all correct| play
+    checker -->|wrong fact| teacher
+    checker -->|bad lie| liar
+    checker -->|rejected twice| saved_round
     wait_for_round -->|AI turned off| saved_round
     teacher -->|failed| saved_round
     liar -->|failed| saved_round
@@ -67,6 +71,7 @@ graph TD
 | `config.py` | Settings: rounds, statements per round, winning score |
 | `game.py` | Scoring and win rules |
 | `writer.py` | Teacher and Liar prompts (Sarvam 105B) |
+| `checker.py` | DeepSeek labels each AI statement without seeing our labels |
 | `judge.py` | Sarvam Prism decides whether an explanation is right |
 | `evals/` | Scores the judge on hand-labelled explanations |
 | `reactions.py` | What the AI says after each turn |
@@ -84,4 +89,4 @@ graph TD
 - [x] Voice: the AI speaks and the player objects aloud
 - [x] Judge that scores explanations
 - [x] AI-generated lessons and lies
-- [ ] Checker that verifies each round before it is played
+- [x] Checker that verifies each round before it is played

@@ -6,7 +6,7 @@ WIN_SCORE = 50            # reaching this ends the match early
 
 # "handwritten": only the fixed rounds in rounds.json, with no LLM calls.
 #                4 rounds per topic, with up to 5 statements each.
-# "saved":       handwritten rounds and earlier AI rounds, with no LLM calls.
+# "saved":       handwritten rounds and earlier checked AI rounds, with no LLM calls.
 # "ai":          Sarvam writes every round. Saved rounds are the backup.
 # ROUND_SOURCE = "handwritten"
 

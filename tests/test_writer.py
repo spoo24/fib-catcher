@@ -23,14 +23,26 @@ def llm(monkeypatch):
                                prompt_tokens_details=SimpleNamespace(cached_tokens=400))
         return SimpleNamespace(choices=[SimpleNamespace(message=message)], usage=used)
 
-    fake = SimpleNamespace(chat=SimpleNamespace(completions=completions))
+    def completions_v2(**kwargs):
+        """The checker. It agrees with our labels unless `verdicts` has something else."""
+        checks = verdicts.pop(0) if verdicts else ["false", "true", "true"]
+        content = json.dumps({"checks": [
+            {"id": i, "verdict": v} for i, v in enumerate(checks, 1)]})
+        checked.append(kwargs["messages"][0]["content"])
+        return SimpleNamespace(usage=None, choices=[
+            SimpleNamespace(message=SimpleNamespace(content=content))])
+
+    verdicts, checked = [], []
+    fake = SimpleNamespace(chat=SimpleNamespace(
+        completions=completions, completions_v2=completions_v2))
     monkeypatch.setattr(sarvam, "get_client", lambda: fake)
     monkeypatch.setattr(config, "ROUND_SOURCE", "ai")
     monkeypatch.setattr(config, "STATEMENTS_PER_ROUND", 3)
     # Always turn the first fact into the only lie.
     monkeypatch.setattr(writer.random, "randint", lambda low, high: 1)
     monkeypatch.setattr(writer.random, "sample", lambda options, count: list(options)[:count])
-    return SimpleNamespace(replies=replies, prompts=prompts)
+    return SimpleNamespace(
+        replies=replies, prompts=prompts, verdicts=verdicts, checked=checked)
 
 
 def facts_reply(count=3):
@@ -108,7 +120,7 @@ def test_match_ends_with_its_total_cost(llm, monkeypatch):
     assert view["usage"]["tokens"] == 3600
     assert view["usage"]["cost"] == pytest.approx(3 * CALL_COST)
     saved = [json.loads(line) for line in usage.USAGE_FILE.read_text().splitlines()]
-    assert len(saved) == 3 and saved[0]["match"] == view["match_id"]
+    assert len(saved) == 4 and saved[0]["match"] == view["match_id"]
 
 
 def test_failed_call_is_recorded():
@@ -120,7 +132,7 @@ def test_failed_call_is_recorded():
 
 
 def test_handwritten_mode_ignores_ai_rounds(monkeypatch):
-    rounds.save_ai_round("AI and Tech", 1, [])
+    rounds.save_ai_round("AI and Tech", 1, [])  # saved rounds have passed the checker
     used = [r["id"] for r in rounds.ROUNDS]
     assert rounds.pick_round("AI and Tech", 1, used) is not None
     monkeypatch.setattr(config, "ROUND_SOURCE", "handwritten")
@@ -159,3 +171,46 @@ def test_saved_round_avoids_facts_already_seen(monkeypatch):
     monkeypatch.setattr(rounds, "ROUNDS", [first, copy, rounds.ROUNDS[-1]])
     seen = [s["truth"] for s in first["statements"]]
     assert rounds.pick_round("AI and Tech", 1, [first["id"]], seen)["id"] == rounds.ROUNDS[-1]["id"]
+
+
+def test_checker_does_not_see_our_labels(llm):
+    llm.replies += [facts_reply(), LIE_REPLY]
+    start("AI and Tech")
+    assert "1. A lie." in llm.checked[0] and "2. Fact 1." in llm.checked[0]
+    assert "Fact 0." not in llm.checked[0]  # the truth behind the lie would give it away
+
+
+def test_wrong_fact_goes_back_to_the_teacher(llm):
+    new = ["Ice floats on water.", "Owls hunt at night.", "Lava is melted rock."]
+    llm.verdicts += [["false", "false", "true"]]
+    llm.replies += [facts_reply(), LIE_REPLY, named_facts(*new), LIE_REPLY]
+    view = start("AI and Tech")
+    assert view["source"] == "ai" and len(llm.checked) == 2
+    assert [s["truth"] for s in rounds.ai_rounds()[0]["statements"]] == new
+
+
+def test_lie_that_is_true_goes_back_to_the_liar_only(llm):
+    llm.verdicts += [["true", "true", "true"]]
+    better = json.dumps({"lies": [{"id": 1, "text": "A better lie."}]})
+    llm.replies += [facts_reply(), LIE_REPLY, better]
+    assert start("AI and Tech")["statement"] == "A better lie."
+    assert rounds.ai_rounds()[0]["statements"][0]["truth"] == "Fact 0."
+
+
+def test_unsure_twice_falls_back_to_a_handwritten_round(llm):
+    llm.verdicts += [["false", "unsure", "true"]] * 2
+    llm.replies += [facts_reply(), LIE_REPLY] * 2
+    assert start("AI and Tech")["source"] == "saved"
+    assert rounds.ai_rounds() == [] and len(rounds.CHECKS_FILE.read_text().splitlines()) == 2
+
+
+def test_checker_that_skips_a_statement_is_not_trusted(llm):
+    llm.verdicts += [["false", "true"]]
+    llm.replies += [facts_reply(), LIE_REPLY]
+    assert start("AI and Tech")["source"] == "saved"
+
+
+def test_unchecked_rounds_are_not_replayed():
+    old = {"id": "old", "topic": "AI and Tech", "difficulty": 1, "statements": []}
+    rounds.AI_ROUNDS_FILE.write_text(json.dumps(old) + "\n")
+    assert rounds.pick_round("AI and Tech", 1, [r["id"] for r in rounds.ROUNDS]) is None
