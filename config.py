@@ -15,3 +15,6 @@ ROUND_SOURCE="ai"
 # Show "Behind the scenes" (AI calls and cost) on the final screen.
 # Costs are always recorded in the terminal and usage.jsonl.
 SHOW_USAGE = True
+
+# Start with "Interrupt by talking" switched on. Players can switch it off on the page.
+VOICE_INTERRUPT = True

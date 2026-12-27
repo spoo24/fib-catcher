@@ -6,7 +6,7 @@ A voice game where an AI teacher slips lies into its lessons and you interrupt t
 
 ## How to play
 
-Pick a topic. A match has 2 rounds of 3 statements, and 1 or 2 statements in each round are lies. The AI reads them aloud. Press Objection when you spot one and say why it is wrong, in English or mixed speech.
+Pick a topic. A match has 2 rounds of 3 statements, and 1 or 2 statements in each round are lies. The AI reads them aloud. Talk over it when you spot one, or press Objection, and say why it is wrong, in English or mixed speech.
 
 | What happens | You | AI |
 |---|---|---|
@@ -75,6 +75,7 @@ graph TD
 | `rounds.py`, `rounds.json` | Handwritten rounds and saved AI rounds |
 | `voice.py` | Sarvam voice: Bulbul v4 Flash speaks, Saaras v4 listens |
 | `audio/` | Saved clips, so each statement is paid for once |
+| `static/mic.js` | Notices when the player talks over the AI, and records them |
 | `server.py` | FastAPI server |
 | `static/index.html` | Game screen |
 
