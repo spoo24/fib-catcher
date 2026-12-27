@@ -1,9 +1,12 @@
 """Sarvam voice: Bulbul speaks the statements, Saaras hears the objections."""
 
+import asyncio
 import base64
 import hashlib
 import threading
 from pathlib import Path
+
+from sarvamai import RealtimeAudioInput, RealtimeEnd, RealtimeSpeechEnd, RealtimeSpeechStart
 
 import sarvam
 import usage
@@ -55,3 +58,58 @@ def transcribe(audio, content_type, seconds):
         )
         call.update(usage.listening(seconds))
     return response.transcript.strip()
+
+
+LIVE_BYTES_PER_SECOND = 32_000  # 16 kHz, 16-bit, mono
+LIVE_TIMEOUT = 40
+
+
+async def transcribe_live(chunks, on_partial):
+    """Turn speech into text while the player is still talking.
+
+    `chunks` yields raw audio until the player stops. `on_partial` is called with the text so
+    far, which may still change. Returns the final text.
+    """
+    finals, sent = [], 0
+    with usage.measure("listen", STT_MODEL) as call:
+        connection = sarvam.get_live_client().speech_to_text_realtime_streaming.connect(
+            model=STT_MODEL,
+            mode="codemix",
+            language_code="auto",
+            stream_type="fast",
+            endpointing="manual",  # the browser decides when the player has finished
+            encoding="linear16",
+            sample_rate="16000",
+        )
+        async with connection as live:
+            async def send():
+                nonlocal sent
+                await live.send_realtime_speech_start(RealtimeSpeechStart())
+                async for chunk in chunks:
+                    sent += len(chunk)
+                    audio = base64.b64encode(chunk).decode()
+                    await live.send_realtime_audio_input(RealtimeAudioInput(audio=audio))
+                await live.send_realtime_speech_end(RealtimeSpeechEnd())
+                await live.send_realtime_end(RealtimeEnd())
+
+            async def receive():
+                async for message in live:
+                    if message.event == "transcript.partial":
+                        await on_partial(" ".join([*finals, message.text]).strip())
+                    elif message.event == "transcript.final":
+                        finals.append(message.text)
+                    elif message.event == "session.end":
+                        return
+                    elif message.event == "error" and message.is_fatal:
+                        raise RuntimeError(f"Live speech to text failed: {message.message}")
+                raise RuntimeError("Live speech to text closed early")
+
+            tasks = [asyncio.create_task(send()), asyncio.create_task(receive())]
+            try:
+                async with asyncio.timeout(LIVE_TIMEOUT):
+                    await asyncio.gather(*tasks)
+            finally:
+                for task in tasks:
+                    task.cancel()
+                call.update(usage.listening(sent / LIVE_BYTES_PER_SECOND))
+    return " ".join(finals).strip()

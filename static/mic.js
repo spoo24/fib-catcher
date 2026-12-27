@@ -26,9 +26,11 @@ const TAP = `registerProcessor("tap", class extends AudioWorkletProcessor {
 
 class Mic {
   // onInterrupt() is called when the player talks over the AI. Recording has already begun.
+  // onSound(samples) gets each piece of a recording as it happens, ready to send live.
   // onDone(recording, seconds) is called at the end. recording is null if nothing was said.
-  constructor({ onInterrupt, onDone }) {
+  constructor({ onInterrupt, onSound, onDone }) {
     this.onInterrupt = onInterrupt;
+    this.onSound = onSound;
     this.onDone = onDone;
     this.mode = "off";
     this.strictness = 1;  // raised after each false alarm
@@ -110,9 +112,11 @@ class Mic {
       this.blocks = kept;
       this.heard = true;
       this.onInterrupt();
+      kept.forEach((earlier) => this.onSound(toPcm(shrink([earlier], this.rate))));
       return;
     }
 
+    this.onSound(toPcm(shrink([block], this.rate)));
     this.recordedMs += ms;
     this.quietMs = speaking ? 0 : this.quietMs + ms;
     this.heard ||= speaking;
@@ -149,6 +153,11 @@ function shrink(blocks, rate) {
   return samples;
 }
 
+// 16-bit whole numbers, which is what Saaras expects.
+function toPcm(samples) {
+  return Int16Array.from(samples, (x) => Math.max(-1, Math.min(1, x)) * 32767);
+}
+
 function wav(samples) {
   const view = new DataView(new ArrayBuffer(44 + samples.length * 2));
   const text = (at, value) => [...value].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
@@ -157,6 +166,6 @@ function wav(samples) {
   view.setUint32(24, RATE, true); view.setUint32(28, RATE * 2, true);
   view.setUint16(32, 2, true); view.setUint16(34, 16, true);
   text(36, "data"); view.setUint32(40, samples.length * 2, true);
-  samples.forEach((x, i) => view.setInt16(44 + i * 2, Math.max(-1, Math.min(1, x)) * 32767, true));
+  new Int16Array(view.buffer, 44).set(toPcm(samples));
   return new Blob([view], { type: "audio/wav" });
 }

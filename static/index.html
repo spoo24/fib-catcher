@@ -23,6 +23,10 @@
   li { margin-bottom: 16px; }
   details { margin-top: 32px; }
   summary { cursor: pointer; color: #5c6069; }
+  #statement span { opacity: 0; transition: opacity .15s; }
+  #statement span.shown { opacity: 1; }
+  #said { font-size: 20px; min-height: 30px; margin: 0; }
+  #said:not(:empty)::before { content: "You: "; font-weight: 700; }
   table { border-collapse: collapse; width: 100%; margin-bottom: 8px; }
   th, td { text-align: right; padding: 6px 8px; border-bottom: 1px solid #d5d1c6; }
   th:first-child, td:first-child { text-align: left; }
@@ -41,6 +45,7 @@
     <div class="scores"><span id="player"></span><span id="ai"></span></div>
     <p id="progress" class="muted"></p>
     <p id="statement"></p>
+    <p id="said"></p>
     <p id="status" class="muted" aria-live="polite"></p>
     <div id="choices" class="row">
       <button id="object" class="danger">Objection!</button>
@@ -90,6 +95,7 @@
   <p id="error" role="alert"></p>
 </main>
 <script src="/mic.js"></script>
+<script src="/live.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 const GRACE_MS = 2000;            // time to object after a statement ends
@@ -100,6 +106,8 @@ let match = null;
 let clip = 0;         // changes whenever speech or recording should stop
 let timer = null;
 let byVoice = false;  // the player interrupted by talking, not with the button
+let live = null;       // sends the player's voice while they talk
+let words = [];       // the statement's words, shown as the AI says them
 let upcoming = null;  // the next round, requested while the AI reacts
 
 async function api(path, body) {
@@ -148,18 +156,21 @@ function stopAll() {
   clearTimeout(timer);
   audio.pause();
   mic.stop();
+  live?.close();
+  live = null;
   if (!$("voice").checked) mic.close();
   $("status").textContent = "";
 }
 
 // Plays one clip to the end. Rejects if it cannot be played.
-async function playClip(url, id) {
+async function playClip(url, id, onStart) {
   const response = await fetch(url);
   if (!response.ok) throw new Error("No voice");
   const blob = await response.blob();
   if (id !== clip) return;
   URL.revokeObjectURL(audio.src);
   audio.src = URL.createObjectURL(blob);
+  onStart?.();
   await new Promise((resolve, reject) => {
     audio.onended = resolve;
     audio.onerror = reject;
@@ -173,11 +184,14 @@ async function speak() {
   if ($("voice").checked) mic.watch();
   $("status").textContent = "The AI is speaking...";
   try {
-    await playClip(matchUrl("audio"), id);
+    await playClip(matchUrl("audio"), id, followVoice);
     if (id !== clip) return;
+    showWords();
     lastChance();
   } catch {
-    if (id === clip) $("status").textContent = "Voice is not available. Read the statement instead.";
+    if (id !== clip) return;
+    showWords();
+    $("status").textContent = "Voice is not available. Read the statement instead.";
   }
 }
 
@@ -200,6 +214,35 @@ async function resumeStatement() {
   audio.onended = () => { if (id === clip) lastChance(); };
   audio.currentTime = Math.max(0, audio.currentTime - 0.5);
   audio.play().catch(() => {});
+}
+
+// Lays out the statement with every word hidden, and works out when each one is said.
+// Bulbul gives no timings, so longer words and pauses at punctuation get more time.
+function setWords(text) {
+  let total = 0;
+  words = text.split(" ").map((word) => {
+    const span = document.createElement("span");
+    span.textContent = word;
+    const start = total;
+    total += word.length + 2 + (/[,.;:?!]$/.test(word) ? 4 : 0);
+    return { span, start };
+  });
+  words.forEach((word) => (word.start /= total));
+  $("statement").replaceChildren(...words.flatMap(({ span }) => [span, " "]));
+}
+
+function showWords(upTo = 1) {
+  words = words.filter(({ span, start }) => {
+    if (start <= upTo) span.classList.add("shown");
+    return start > upTo;
+  });
+}
+
+// Follows the voice, so the words also stop when the AI is interrupted.
+function followVoice() {
+  if (!words.length) return;
+  if (audio.duration) showWords((audio.currentTime + 0.1) / audio.duration);
+  requestAnimationFrame(followVoice);
 }
 
 // The AI says its catchphrase and correction, then the lesson moves on by itself.
@@ -226,9 +269,17 @@ const mic = new Mic({
     byVoice = true;
     panel("recorder");
     $("status").textContent = "Listening...";
+    startLive();
   },
+  onSound: (samples) => live?.send(samples),
   onDone: finishObjection,
 });
+
+// Shows the player's words as they talk.
+function startLive() {
+  live = new Live(`${matchUrl("listen")}&interrupted=${byVoice}`,
+                  (text) => { $("said").textContent = text; });
+}
 
 // Turns interrupting by talking on or off.
 async function useVoice() {
@@ -257,6 +308,7 @@ async function startObjection() {
   try {
     await mic.open();
     if (id !== clip) return;
+    startLive();
     mic.record();
     $("done").hidden = false;
     $("status").textContent = "Listening...";
@@ -269,17 +321,25 @@ async function startObjection() {
 
 function finishObjection(recording, seconds) {
   run(async () => {
+    const talk = live;
+    live = null;  // so stopAll() leaves it open for the final words
     stopAll();
     $("status").textContent = "Understanding what you said...";
     let heard = { text: "", objection: false };
-    try {
+    if (!recording) talk?.close();
+    const fromLive = recording && await talk?.finish();
+    if (fromLive) heard = fromLive;
+    else try {
+      // Live words did not work, so send the whole recording.
       const url = `${matchUrl("transcript")}&seconds=${seconds.toFixed(1)}&interrupted=${byVoice}`;
       const response = recording && await fetch(url, {
         method: "POST", headers: { "Content-Type": recording.type }, body: recording,
       });
       if (response?.ok) heard = await response.json();
     } catch { /* handled below */ }
+    $("said").textContent = heard.text;
     if (byVoice && !heard.objection) {
+      $("said").textContent = "";
       mic.falseAlarm();
       resumeStatement();
     } else if (!heard.text) {
@@ -299,6 +359,7 @@ function render(view) {
   $("why").value = "";
   $("player").textContent = `You ${view.player_score}`;
   $("ai").textContent = `AI ${view.ai_score}`;
+  showWords();
   const lines = view.last.speech || [];
   if (!lines.length) return advance();
   panel(null);
@@ -313,6 +374,7 @@ function requestRound() {
 
 // Moves to the next statement, waiting for a new round if one is needed.
 async function advance() {
+  $("said").textContent = "";
   if (match.over) {
     // Ask again, so the cost includes the last reaction.
     try { match = await api(`/api/matches/${match.match_id}`); } catch { /* keep what we have */ }
@@ -342,7 +404,8 @@ function present() {
   $("progress").textContent =
     `Round ${match.round} of ${match.max_rounds}, statement ${match.statement_number} of ${match.statement_count}` +
     (match.source === "ai" ? ", written by AI" : "");
-  $("statement").textContent = match.statement;
+  $("said").textContent = "";
+  setWords(match.statement);
   panel("choices");
   speak();
 }

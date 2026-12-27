@@ -81,6 +81,7 @@ graph TD
 | `voice.py` | Sarvam voice: Bulbul v4 Flash speaks, Saaras v4 listens |
 | `audio/` | Saved clips, so each statement is paid for once |
 | `static/mic.js` | Notices when the player talks over the AI, and records them |
+| `static/live.js` | Shows the player's words while they talk |
 | `server.py` | FastAPI server |
 | `static/index.html` | Game screen |
 

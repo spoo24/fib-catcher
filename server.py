@@ -5,9 +5,12 @@ import threading
 import uuid
 from collections import defaultdict
 from pathlib import Path
+from typing import Literal
 
 import uvicorn
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import (
+    FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect,
+)
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
@@ -25,6 +28,7 @@ log = logging.getLogger("fibcatcher")
 log.setLevel(logging.INFO)
 
 MAX_RECORDING_BYTES = 2_000_000
+MAX_LIVE_BYTES = 25 * voice.LIVE_BYTES_PER_SECOND
 
 app = FastAPI(title="Fib Catcher")
 # One request at a time per match, so a double click cannot score twice.
@@ -98,9 +102,9 @@ def home():
                         headers={"Cache-Control": "no-cache"})
 
 
-@app.get("/mic.js")
-def mic_script():
-    return FileResponse(Path(__file__).parent / "static" / "mic.js",
+@app.get("/{name}.js")
+def script(name: Literal["mic", "live"]):
+    return FileResponse(Path(__file__).parent / "static" / f"{name}.js",
                         media_type="text/javascript", headers={"Cache-Control": "no-cache"})
 
 
@@ -193,6 +197,54 @@ async def objection_transcript(match_id: str, turn: int, request: Request,
     content_type = request.headers.get("content-type", "audio/webm")
     text = await run_in_threadpool(
         call_voice, match_id, voice.transcribe, audio, content_type, seconds)
+    return await understood(match_id, state, text, interrupted)
+
+
+@app.websocket("/api/matches/{match_id}/listen")
+async def listen_live(socket: WebSocket, match_id: str, turn: int, interrupted: bool = False):
+    """The same as the transcript, but it sends the words back while the player talks.
+
+    The page sends raw audio, then "end". If this fails, it closes without an answer, and the
+    page sends the whole recording to the transcript instead.
+    """
+    await socket.accept()
+    try:
+        state = current_state(match_id, turn)
+    except HTTPException:
+        await socket.close(1008)
+        return
+
+    async def chunks():
+        size = 0
+        while size < MAX_LIVE_BYTES:
+            message = await socket.receive()
+            if message["type"] == "websocket.disconnect":
+                raise WebSocketDisconnect
+            if message.get("text") == "end":
+                return
+            if message.get("bytes"):
+                size += len(message["bytes"])
+                yield message["bytes"]
+
+    async def on_partial(text):
+        await socket.send_json({"partial": text})
+
+    try:
+        with usage.for_match(match_id):
+            text = await voice.transcribe_live(chunks(), on_partial)
+        await socket.send_json(await understood(match_id, state, text, interrupted))
+        await socket.close()
+    except WebSocketDisconnect:
+        pass  # the player cancelled
+    except Exception:
+        log.exception("Live speech to text failed")
+        try:
+            await socket.close(1011)
+        except RuntimeError:
+            pass  # already closed
+
+
+async def understood(match_id, state, text, interrupted):
     objection = bool(text)
     if text and interrupted:
         statement = state["statements"][state["index"]]["text"]

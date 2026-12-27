@@ -13,6 +13,7 @@ def no_paid_calls(monkeypatch, tmp_path):
     def blocked():
         raise AssertionError("A test tried to call Sarvam")
     monkeypatch.setattr(sarvam, "get_client", blocked)
+    monkeypatch.setattr(sarvam, "get_live_client", blocked)
     monkeypatch.setattr(config, "ROUND_SOURCE", "saved")
     monkeypatch.setattr(rounds, "AI_ROUNDS_FILE", tmp_path / "ai_rounds.jsonl")
     monkeypatch.setattr(rounds, "CHECKS_FILE", tmp_path / "checks.jsonl")
