@@ -83,22 +83,23 @@
     </details>
   </section>
 
+  <p id="voice-row" class="muted">
+    <label><input type="checkbox" id="voice"> Interrupt by talking (works best with headphones)</label>
+    <span id="voice-note" role="status"></span>
+  </p>
   <p id="error" role="alert"></p>
 </main>
+<script src="/mic.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 const GRACE_MS = 2000;            // time to object after a statement ends
-const SILENCE_MS = 1500;          // stop listening after this much quiet
-const NO_SPEECH_MS = 7000;        // give up if the player says nothing
 const READ_MS = 4000;             // time to read a line if voice is not available
-const MAX_RECORDING_MS = 20000;   // Saaras accepts up to 30 seconds
 
 const audio = new Audio();
 let match = null;
 let clip = 0;         // changes whenever speech or recording should stop
 let timer = null;
-let silenceCheck = null;
-let recorder = null;
+let byVoice = false;  // the player interrupted by talking, not with the button
 let upcoming = null;  // the next round, requested while the AI reacts
 
 async function api(path, body) {
@@ -129,6 +130,7 @@ async function run(task) {
 
 function show(section) {
   for (const id of ["start", "game", "end"]) $(id).hidden = id !== section;
+  $("voice-row").hidden = section === "end";
 }
 
 // Shows one set of controls under the statement.
@@ -144,12 +146,9 @@ function matchUrl(action) {
 function stopAll() {
   clip++;
   clearTimeout(timer);
-  clearInterval(silenceCheck);
   audio.pause();
-  if (recorder) {
-    recorder.stream.getTracks().forEach((track) => track.stop());
-    recorder = null;
-  }
+  mic.stop();
+  if (!$("voice").checked) mic.close();
   $("status").textContent = "";
 }
 
@@ -171,15 +170,36 @@ async function playClip(url, id) {
 async function speak() {
   stopAll();
   const id = clip;
+  if ($("voice").checked) mic.watch();
   $("status").textContent = "The AI is speaking...";
   try {
     await playClip(matchUrl("audio"), id);
     if (id !== clip) return;
-    $("status").textContent = "Last chance to object...";
-    timer = setTimeout(() => sendTurn(false), GRACE_MS);
+    lastChance();
   } catch {
     if (id === clip) $("status").textContent = "Voice is not available. Read the statement instead.";
   }
+}
+
+function lastChance() {
+  $("status").textContent = "Last chance to object...";
+  timer = setTimeout(function next() {
+    // The player may have just started talking, so give them a moment.
+    if (mic.speechMs > 0) timer = setTimeout(next, 200);
+    else sendTurn(false);
+  }, GRACE_MS);
+}
+
+// Carries on after a false alarm, from where the AI was stopped.
+async function resumeStatement() {
+  const id = clip;
+  panel("choices");
+  mic.watch();
+  if (audio.ended) return lastChance();
+  $("status").textContent = "The AI is speaking...";
+  audio.onended = () => { if (id === clip) lastChance(); };
+  audio.currentTime = Math.max(0, audio.currentTime - 0.5);
+  audio.play().catch(() => {});
 }
 
 // The AI says its catchphrase and correction, then the lesson moves on by itself.
@@ -198,45 +218,46 @@ async function react(lines) {
   advance();
 }
 
-// Ends the recording once the player has spoken and then gone quiet.
-function stopWhenQuiet(stream) {
-  const context = new AudioContext();
-  const analyser = context.createAnalyser();
-  context.createMediaStreamSource(stream).connect(analyser);
-  const samples = new Float32Array(analyser.fftSize);
-  const started = performance.now();
-  let background = 1;
-  let lastSpeech = null;
-  silenceCheck = setInterval(() => {
-    analyser.getFloatTimeDomainData(samples);
-    const level = Math.sqrt(samples.reduce((sum, x) => sum + x * x, 0) / samples.length);
-    background = Math.min(background, level);
-    const now = performance.now();
-    if (level > Math.max(0.01, background * 3)) lastSpeech = now;
-    if (lastSpeech ? now - lastSpeech > SILENCE_MS : now - started > NO_SPEECH_MS) {
-      clearInterval(silenceCheck);
-      context.close();
-      finishObjection();
-    }
-  }, 100);
+const mic = new Mic({
+  onInterrupt() {
+    clip++;
+    clearTimeout(timer);
+    audio.pause();
+    byVoice = true;
+    panel("recorder");
+    $("status").textContent = "Listening...";
+  },
+  onDone: finishObjection,
+});
+
+// Turns interrupting by talking on or off.
+async function useVoice() {
+  $("voice-note").textContent = "";
+  if (!$("voice").checked) {
+    if (mic.mode === "watch") mic.stop();
+    if (mic.mode === "off") mic.close();
+    return;
+  }
+  try {
+    await mic.open();
+    if (!$("choices").hidden && mic.mode === "off") mic.watch();
+  } catch {
+    $("voice").checked = false;
+    $("voice-note").textContent = "No microphone available, so use the button.";
+  }
 }
 
 async function startObjection() {
   stopAll();
   const id = clip;
+  byVoice = false;
   panel("recorder");
   $("done").hidden = true;
   $("status").textContent = "Starting the microphone...";
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    if (id !== clip) return stream.getTracks().forEach((track) => track.stop());
-    recorder = new MediaRecorder(stream);
-    recorder.chunks = [];
-    recorder.ondataavailable = (event) => event.target.chunks.push(event.data);
-    recorder.start();
-    recorder.startedAt = performance.now();
-    timer = setTimeout(finishObjection, MAX_RECORDING_MS);
-    stopWhenQuiet(stream);
+    await mic.open();
+    if (id !== clip) return;
+    mic.record();
     $("done").hidden = false;
     $("status").textContent = "Listening...";
   } catch {
@@ -246,30 +267,27 @@ async function startObjection() {
   }
 }
 
-function finishObjection() {
-  const active = recorder;
-  if (!active) return;
+function finishObjection(recording, seconds) {
   run(async () => {
-    const stopped = new Promise((resolve) => (active.onstop = resolve));
-    const seconds = Math.min(60, (performance.now() - active.startedAt) / 1000);
-    active.stop();
-    await stopped;
-    const recording = new Blob(active.chunks, { type: active.mimeType });
     stopAll();
     $("status").textContent = "Understanding what you said...";
-    let text = "";
+    let heard = { text: "", objection: false };
     try {
-      const response = await fetch(`${matchUrl("transcript")}&seconds=${seconds.toFixed(1)}`, {
+      const url = `${matchUrl("transcript")}&seconds=${seconds.toFixed(1)}&interrupted=${byVoice}`;
+      const response = recording && await fetch(url, {
         method: "POST", headers: { "Content-Type": recording.type }, body: recording,
       });
-      if (response.ok) text = (await response.json()).text;
-    } catch { /* handled below, the player can type instead */ }
-    if (!text) {
+      if (response?.ok) heard = await response.json();
+    } catch { /* handled below */ }
+    if (byVoice && !heard.objection) {
+      mic.falseAlarm();
+      resumeStatement();
+    } else if (!heard.text) {
       panel("explain");
       $("status").textContent = "I could not hear that. Type your reason instead.";
-      return;
+    } else {
+      await playTurn(true, heard.text);
     }
-    await playTurn(true, text);
   });
 }
 
@@ -330,6 +348,7 @@ function present() {
 }
 
 function renderEnd(view) {
+  mic.close();
   show("end");
   $("result").textContent =
     { player: "You win!", ai: "The AI wins", draw: "It's a draw" }[view.result];
@@ -357,6 +376,7 @@ function renderUsage(usage) {
     liar: "Wrote the lies (Sarvam 105B)",
     speak: "AI voice (Bulbul v4 Flash)",
     listen: "Heard you (Saaras v4)",
+    interrupt: "Checked if you objected (Sarvam Prism)",
     judge: "Judged your explanation (Sarvam Prism)",
   };
   const total = { ...usage, step: "Total" };
@@ -384,7 +404,8 @@ function sendTurn(objected, explanation) {
 }
 
 $("object").onclick = startObjection;
-$("done").onclick = finishObjection;
+$("done").onclick = () => mic.finish();
+$("voice").onchange = useVoice;
 $("type").onclick = () => { stopAll(); panel("explain"); };
 $("resume").onclick = advance;
 document.querySelectorAll(".cancel").forEach((b) => (b.onclick = present));
@@ -394,12 +415,16 @@ $("again").onclick = () => show("start");
 
 run(async () => {
   const setup = await api("/api/setup");
+  $("voice").checked = setup.voice_interrupt;
   $("rules").textContent = `The higher score after ${setup.max_rounds} ` +
     `${setup.max_rounds === 1 ? "round" : "rounds"} wins, or the first to ${setup.win_score}.`;
   for (const topic of setup.topics) {
     const button = document.createElement("button");
     button.textContent = topic;
-    button.onclick = () => run(async () => render(await api("/api/matches", { topic })));
+    button.onclick = () => run(async () => {
+      if ($("voice").checked) useVoice();  // asks for the microphone while the round is written
+      render(await api("/api/matches", { topic }));
+    });
     $("topics").append(button);
   }
 });

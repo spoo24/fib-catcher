@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 
+import judge
 import sarvam as sarvam_module
 import usage
 from server import app
@@ -51,10 +52,22 @@ def test_clip_is_paid_for_once(match, sarvam):
 def test_transcript(match, sarvam):
     response = client.post(f"{match}/transcript?turn=0&seconds=5.2", content=b"sound",
                            headers={"Content-Type": "audio/webm;codecs=opus"})
-    assert response.json() == {"text": "RAG retrain nahi karta"}
+    assert response.json() == {"text": "RAG retrain nahi karta", "objection": True}
     assert sarvam[0]["file"] == ("objection.webm", b"sound", "audio/webm")
     total = usage.summary(match.split("/")[-1])
     assert total["cost"] == pytest.approx(6 * 0.49 / 60)  # billed per second, rounded up
+
+
+@pytest.mark.parametrize("answer, objection", [
+    (lambda statement, heard: True, True),
+    (lambda statement, heard: False, False),
+    (lambda statement, heard: 1 / 0, False),  # if the check fails, the lesson carries on
+])
+def test_talking_over_the_ai_is_checked(match, sarvam, monkeypatch, answer, objection):
+    monkeypatch.setattr(judge, "is_objection", answer)
+    response = client.post(f"{match}/transcript?turn=0&interrupted=true", content=b"sound",
+                           headers={"Content-Type": "audio/wav"})
+    assert response.json()["objection"] is objection
 
 
 def test_wrong_turn_or_match_costs_nothing(match, sarvam):

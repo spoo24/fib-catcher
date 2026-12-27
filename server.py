@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 
 import config
 import graph
+import judge
 import rounds
 import sarvam
 import usage
@@ -97,12 +98,19 @@ def home():
                         headers={"Cache-Control": "no-cache"})
 
 
+@app.get("/mic.js")
+def mic_script():
+    return FileResponse(Path(__file__).parent / "static" / "mic.js",
+                        media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
+
 @app.get("/api/setup")
 def setup():
     return {
         "topics": rounds.topics(),
         "max_rounds": config.MAX_ROUNDS,
         "win_score": config.WIN_SCORE,
+        "voice_interrupt": config.VOICE_INTERRUPT,
     }
 
 
@@ -170,8 +178,13 @@ def statement_audio(match_id: str, turn: int):
 
 @app.post("/api/matches/{match_id}/transcript")
 async def objection_transcript(match_id: str, turn: int, request: Request,
-                               seconds: float = Query(default=0, ge=0, le=60)):
-    current_state(match_id, turn)
+                               seconds: float = Query(default=0, ge=0, le=60),
+                               interrupted: bool = False):
+    """Turn a recording into text, and say whether it is an objection.
+
+    Pressing the button always means an objection. Talking over the AI has to be checked.
+    """
+    state = current_state(match_id, turn)
     audio = await request.body()
     if not audio:
         raise HTTPException(400, "The recording is empty.")
@@ -180,7 +193,21 @@ async def objection_transcript(match_id: str, turn: int, request: Request,
     content_type = request.headers.get("content-type", "audio/webm")
     text = await run_in_threadpool(
         call_voice, match_id, voice.transcribe, audio, content_type, seconds)
-    return {"text": text}
+    objection = bool(text)
+    if text and interrupted:
+        statement = state["statements"][state["index"]]["text"]
+        objection = await run_in_threadpool(is_objection, match_id, statement, text)
+    return {"text": text, "objection": objection}
+
+
+def is_objection(match_id, statement, text):
+    try:
+        with usage.for_match(match_id):
+            return judge.is_objection(statement, text)
+    except Exception:
+        # Carry on with the lesson. The player can still use the button.
+        log.exception("Could not check the interruption")
+        return False
 
 
 if __name__ == "__main__":

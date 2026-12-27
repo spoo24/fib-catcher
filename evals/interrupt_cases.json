@@ -1,0 +1,16 @@
+[
+  {"round": "seasons", "said": "No, that's wrong", "expect": true},
+  {"round": "seasons", "said": "Objection!", "expect": true},
+  {"round": "seasons", "said": "it's because of the axis tilt", "expect": true},
+  {"round": "seasons", "said": "अरे नहीं, ये गलत है", "expect": true},
+  {"round": "seasons", "said": "ಇಲ್ಲ ಇಲ್ಲ, ಇದು ತಪ್ಪು", "expect": true},
+  {"round": "rag", "said": "wait, it doesn't retrain anything", "expect": true},
+  {"round": "space", "said": "jhooth bol rahe ho", "expect": true},
+  {"round": "seasons", "said": "Hmm, okay, that makes sense", "expect": false},
+  {"round": "seasons", "said": "Mum, I'm coming in five minutes", "expect": false},
+  {"round": "seasons", "said": "Seasons happen because Earth moves closer to and further", "expect": false},
+  {"round": "seasons", "said": "haan sahi hai", "expect": false},
+  {"round": "rag", "said": "retraining the model on the documents it finds", "expect": false},
+  {"round": "space", "said": "oh interesting, I didn't know that", "expect": false},
+  {"round": "space", "said": "can you turn the fan off please", "expect": false}
+]
