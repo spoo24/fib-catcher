@@ -1,8 +1,10 @@
 import pytest
 
 import config
+import questions
 import rounds
 import sarvam
+import server
 import usage
 import voice
 
@@ -19,3 +21,7 @@ def no_paid_calls(monkeypatch, tmp_path):
     monkeypatch.setattr(rounds, "CHECKS_FILE", tmp_path / "checks.jsonl")
     monkeypatch.setattr(usage, "USAGE_FILE", tmp_path / "usage.jsonl")
     monkeypatch.setattr(voice, "AUDIO_DIR", tmp_path)
+    monkeypatch.setattr(rounds, "BANK_FILE", tmp_path / "question_bank.jsonl")
+    # No threads, so nothing is still running after a test, when real calls are possible again.
+    monkeypatch.setattr(questions, "in_background", lambda function, *args: function(*args))
+    monkeypatch.setattr(server, "prepare_clip", lambda match_id, text: None)

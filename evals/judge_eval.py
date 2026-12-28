@@ -23,8 +23,8 @@ def explained(lie, said):
     return judge.judge_explanation(lie["text"], lie["truth"], said)
 
 
-def objected(lie, said):
-    return "objection" if judge.is_objection(lie["text"], said) else "not objection"
+def interrupted(lie, said):
+    return judge.interruption(lie["text"], said)
 
 
 def score(title, file, decide):
@@ -36,7 +36,8 @@ def score(title, file, decide):
         start = time.perf_counter()
         verdict = decide(lie, case["said"])
         times.append(time.perf_counter() - start)
-        ok = (verdict in ("correct", "objection")) == case["expect"]
+        # Explanations are marked right or not, interruptions by their kind.
+        ok = case["expect"] in (verdict, verdict == "correct")
         right += ok
         print(f"{'ok   ' if ok else 'WRONG'} {verdict:<13} {case['said']}")
     print(f"{right} of {len(cases)} right. "
@@ -46,7 +47,7 @@ def score(title, file, decide):
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     score("Explanations", "judge_cases.json", explained)
-    score("Interruptions", "interrupt_cases.json", objected)
+    score("Interruptions", "interrupt_cases.json", interrupted)
 
 
 if __name__ == "__main__":
