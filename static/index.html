@@ -4,93 +4,109 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Fib Catcher</title>
-<style>
-  * { box-sizing: border-box; }
-  [hidden] { display: none !important; }
-  body { margin: 0; font: 18px/1.5 system-ui, sans-serif; background: #f6f3ec; color: #22252b; }
-  main { max-width: 760px; margin: 0 auto; padding: 32px 20px; }
-  h1 { margin: 0 0 8px; font-size: 32px; }
-  button { font: inherit; font-weight: 600; padding: 12px 20px; border: 2px solid #22252b;
-           border-radius: 8px; background: #fff; color: inherit; cursor: pointer; }
-  button:disabled { opacity: .5; cursor: default; }
-  button:focus-visible, textarea:focus-visible { outline: 3px solid #2f6fdb; outline-offset: 2px; }
-  .quiet { padding: 6px 12px; border-color: #a9adb5; font-size: 16px; font-weight: 400; }
-  .danger { background: #c22f2f; border-color: #c22f2f; color: #fff; }
-  .row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px; }
-  .scores { display: flex; justify-content: space-between; font-size: 22px; font-weight: 700; }
-  .muted { color: #5c6069; }
-  #statement { font-size: 26px; line-height: 1.35; min-height: 110px; margin: 16px 0; }
-  textarea { width: 100%; font: inherit; padding: 10px; border-radius: 8px; }
-  h2 { margin: 28px 0 8px; font-size: 22px; }
-  li { margin-bottom: 16px; }
-  #how { margin: 0 0 16px; padding-left: 24px; }
-  #how li { margin-bottom: 6px; }
-  #topics { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 16px; }
-  .card { display: flex; flex-direction: column; gap: 4px; min-height: 164px; padding: 16px; text-align: left;
-          border: 2px solid transparent; border-top: 6px solid var(--colour); border-radius: 12px; background: #fff;
-          box-shadow: 0 2px 6px rgb(0 0 0 / .08); transition: transform .15s, box-shadow .15s; }
-  button.card { justify-content: flex-start; }
-  .card:hover:not(:disabled), .card:focus-within { transform: translateY(-4px); box-shadow: 0 8px 18px rgb(0 0 0 / .14); }
-  .card.chosen { opacity: 1; border-color: var(--colour); animation: waiting 1.2s ease-in-out infinite alternate; }
-  .card .icon { font-size: 32px; line-height: 1.2; }
-  .card strong { font-size: 20px; }
-  .card .teaser { font-size: 16px; font-weight: 400; color: #5c6069; }
-  .card input { width: 100%; font: inherit; font-size: 16px; padding: 8px; border: 1px solid #a9adb5; border-radius: 8px; }
-  form.card button { padding: 6px 12px; font-size: 16px; }
-  input:focus-visible { outline: 3px solid #2f6fdb; outline-offset: 2px; }
-  @keyframes waiting { to { background: color-mix(in srgb, var(--colour) 14%, #fff); } }
-  @media (prefers-reduced-motion: reduce) { .card, .card.chosen { transition: none; animation: none; } }
-  details { margin-top: 32px; }
-  summary { cursor: pointer; color: #5c6069; }
-  .words span { opacity: 0; transition: opacity .15s; }
-  .words span.shown { opacity: 1; }
-  #reply { font-size: 22px; line-height: 1.4; margin: 12px 0; }
-  #reply:not(:empty)::before { content: "AI: "; font-weight: 700; }
-  #said { font-size: 20px; min-height: 30px; margin: 0; }
-  #said:not(:empty)::before { content: "You: "; font-weight: 700; }
-  table { border-collapse: collapse; width: 100%; margin-bottom: 8px; }
-  th, td { text-align: right; padding: 6px 8px; border-bottom: 1px solid #d5d1c6; }
-  th:first-child, td:first-child { text-align: left; }
-  #error { color: #a32020; }
-</style>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🦊</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&display=swap">
+<link rel="stylesheet" href="/style.css">
 </head>
 <body>
 <main>
   <section id="start">
-    <h1>Fib Catcher</h1>
-    <p>Your AI teacher knows a lot, but it slips lies into the lesson. Can you catch them?</p>
-    <h2>How to play</h2>
-    <ol id="how">
-      <li><strong>Pick a topic</strong> and listen. <span id="how-rounds"></span></li>
-      <li><strong>Heard a lie?</strong> Interrupt! Say "that's wrong" and why, or press Objection.</li>
-      <li><strong>Sounds true?</strong> Say "yes, that's true", or stay quiet and the lesson goes on.</li>
-    </ol>
-    <table id="points">
-      <thead><tr><th>What happens</th><th>You</th><th>AI</th></tr></thead>
-      <tbody></tbody>
-    </table>
-    <p class="muted"><span id="rules"></span> You can speak English, Hindi, Kannada or a mix.</p>
+    <div class="hero">
+      <div id="fox-start">
+        <svg id="fox" data-mood="idle" viewBox="-5 6 250 262" role="img" aria-label="Professor Fib, a round orange fox with pink cheeks">
+          <g class="tail">
+            <g transform="rotate(18 190 200)">
+              <ellipse cx="196" cy="190" rx="28" ry="48" fill="#ff9a4d"/>
+              <path d="M169 172 Q196 188 223 172 Q220 142 196 142 Q172 142 169 172Z" fill="#fff6e9"/>
+            </g>
+          </g>
+          <ellipse cx="120" cy="220" rx="52" ry="42" fill="#ff9a4d"/>
+          <ellipse cx="120" cy="230" rx="32" ry="30" fill="#fff6e9"/>
+          <g class="head">
+            <g class="ear left"><path d="M94 64 Q72 12 52 14 Q32 18 32 88Z" fill="#ff9a4d"/><path d="M76 62 Q62 32 53 33 Q44 38 44 78Z" fill="#ffc4b0"/></g>
+            <g class="ear right"><path d="M146 64 Q168 12 188 14 Q208 18 208 88Z" fill="#ff9a4d"/><path d="M164 62 Q178 32 187 33 Q196 38 196 78Z" fill="#ffc4b0"/></g>
+            <path d="M22 126C22 74 64 46 120 46S218 74 218 126C218 170 176 192 120 192S22 170 22 126Z" fill="#ff9a4d"/>
+            <path d="M23 136C30 112 84 110 104 134Q120 148 136 134C156 110 210 112 217 136C212 174 172 192 120 192S28 174 23 136Z" fill="#fff6e9"/>
+            <ellipse cx="54" cy="153" rx="14" ry="8" fill="#ffb3a3"/><ellipse cx="186" cy="153" rx="14" ry="8" fill="#ffb3a3"/>
+            <ellipse cx="120" cy="142" rx="10" ry="7" fill="#2a1c3f"/>
+            <g class="eyes" fill="#2a1c3f">
+              <g class="mood m-idle"><ellipse cx="78" cy="122" rx="11" ry="13"/><ellipse cx="162" cy="122" rx="11" ry="13"/><g fill="#fff"><ellipse cx="82" cy="117" rx="4" ry="4.6"/><ellipse cx="166" cy="117" rx="4" ry="4.6"/></g></g>
+              <g class="mood m-listening"><ellipse cx="78" cy="121" rx="13" ry="16"/><ellipse cx="162" cy="121" rx="13" ry="16"/><g fill="#fff"><ellipse cx="83" cy="115" rx="5" ry="6"/><ellipse cx="167" cy="115" rx="5" ry="6"/></g></g>
+              <g class="mood m-thinking"><ellipse cx="78" cy="120" rx="15" ry="16" fill="#fff"/><ellipse cx="162" cy="120" rx="15" ry="16" fill="#fff"/><ellipse cx="83" cy="113" rx="8" ry="9"/><ellipse cx="167" cy="113" rx="8" ry="9"/></g>
+              <g class="mood m-caught"><ellipse cx="78" cy="118" rx="18" ry="20" fill="#fff"/><ellipse cx="162" cy="118" rx="18" ry="20" fill="#fff"/><ellipse cx="78" cy="119" rx="6" ry="7"/><ellipse cx="162" cy="119" rx="6" ry="7"/></g>
+            </g>
+            <g fill="none" stroke="#2a1c3f" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+              <path class="mood m-smug" stroke-width="6" d="M64 124 Q78 110 92 124 M148 124 Q162 110 176 124"/>
+              <path class="mood m-listening" d="M66 95 Q78 87 90 94 M150 94 Q162 87 174 95"/>
+              <path class="mood m-caught" d="M64 86 Q78 75 92 83 M148 83 Q162 75 176 86"/>
+              <g class="mouth">
+                <path class="mood m-idle m-listening" d="M106 156 Q113 164 120 156 Q127 164 134 156"/>
+                <path class="mood m-thinking" d="M111 161 Q120 156 129 161"/>
+                <path class="mood m-smug" stroke="none" fill="#8c2436" d="M102 157 Q120 162 138 157 Q134 177 120 177 Q106 177 102 157Z"/>
+                <ellipse class="mood m-caught" stroke="none" fill="#8c2436" cx="120" cy="167" rx="8" ry="10"/>
+              </g>
+            </g>
+            <ellipse class="m-talk" cx="120" cy="166" rx="13" ry="10" fill="#8c2436"/>
+            <path class="mood m-caught" d="M200 58 Q214 80 200 85 Q186 80 200 58Z" fill="#8fd3f4"/>
+          </g>
+          <rect class="podium" x="16" y="236" width="208" height="28" rx="7" fill="#22183a" stroke-width="4"/>
+          <text x="120" y="256" text-anchor="middle" fill="#ffc53a" font-family="'Baloo 2', system-ui, sans-serif" font-weight="800" font-size="17">PROFESSOR FIB</text>
+        </svg>
+      </div>
+      <div>
+        <h1 class="sign">Fib Catcher</h1>
+        <p>Professor Fib knows a lot, but slips lies into every lesson. Can you catch them?</p>
+      </div>
+    </div>
+    <details id="guide" class="panel" open>
+      <summary>How to play</summary>
+      <ol id="how">
+        <li><strong>Pick a topic</strong> and listen. <span id="how-rounds"></span></li>
+        <li><strong>Heard a lie?</strong> Interrupt! Say "that's wrong" and why, or press Objection.</li>
+        <li><strong>Sounds true?</strong> Say "yes, that's true" for a few points, or stay quiet and the lesson goes on.</li>
+      </ol>
+      <details>
+      <summary>How points work</summary>
+      <table id="points">
+        <thead><tr><th>What happens</th><th>You</th><th>Fox</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p id="rules"></p>
+      </details>
+      <p>You can speak English, Hindi, Kannada or a mix.</p>
+    </details>
     <h2>Pick a topic</h2>
     <div id="topics">
-      <form id="own" class="card" style="--colour: #22252b" hidden>
-        <span class="icon">✏️</span>
-        <label for="own-topic"><strong>Pick your own</strong></label>
-        <input id="own-topic" maxlength="60" placeholder="cricket, chai, volcanoes..." autocomplete="off">
+      <form id="own" class="card" style="--colour: #22183a" hidden>
+        <label for="own-topic"><strong>✏️ Pick your own</strong></label>
+        <input id="own-topic" maxlength="60" placeholder="cricket, chai..." autocomplete="off">
         <button>Teach me</button>
       </form>
     </div>
   </section>
 
   <section id="game" hidden>
-    <div class="scores"><span id="player"></span><span id="ai"></span></div>
+    <div class="scores">
+      <div class="plate fox-side">Fox <b id="ai"></b></div>
+      <div id="lamps" aria-hidden="true"></div>
+      <div class="plate you-side">You <b id="player"></b></div>
+    </div>
     <p id="progress" class="muted"></p>
-    <p id="statement" class="words"></p>
+    <div class="stage">
+      <div id="fox-game"></div>
+      <div class="bubble">
+        <p id="statement" class="words"></p>
+        <p id="reply" class="words"></p>
+        <p id="status" class="muted" aria-live="polite"></p>
+      </div>
+    </div>
     <p id="said"></p>
-    <p id="reply" class="words"></p>
-    <p id="status" class="muted" aria-live="polite"></p>
+    <div id="controls">
     <div id="choices" class="row">
       <button id="object" class="danger">Objection!</button>
-      <button id="next">Sounds true, continue</button>
+      <button id="next">Sounds true</button>
     </div>
     <div id="recorder" hidden>
       <strong>Say why it is wrong, in English or mixed speech.</strong>
@@ -111,15 +127,21 @@
         <button type="button" class="cancel">Cancel</button>
       </div>
     </form>
+    </div>
   </section>
 
   <section id="end" hidden>
-    <h1 id="result"></h1>
-    <p id="final"></p>
+    <div class="finale">
+      <div id="fox-end"></div>
+      <div>
+        <h1 id="result"></h1>
+        <p id="final"></p>
+        <button id="again" class="danger">Play again</button>
+      </div>
+    </div>
     <h2>Every lie, corrected</h2>
     <ol id="lies"></ol>
-    <button id="again">Play again</button>
-    <details id="usage">
+    <details id="usage" class="panel">
       <summary id="usage-summary"></summary>
       <table>
         <thead><tr><th>Step</th><th>Calls</th><th>Tokens</th><th>Time</th><th>Cost</th></tr></thead>
@@ -129,11 +151,14 @@
     </details>
   </section>
 
+  <div class="foot">
   <p id="leave-row" hidden><button id="leave" class="quiet">Leave match</button></p>
   <p id="voice-row" class="muted">
     <label><input type="checkbox" id="voice"> Interrupt by talking (works best with headphones)</label>
+    <span id="meter" title="Your microphone. It turns green when you are loud enough." hidden></span>
     <span id="voice-note" role="status"></span>
   </p>
+  </div>
   <p id="error" role="alert"></p>
 </main>
 <script src="/mic.js"></script>
@@ -155,6 +180,9 @@ let words = [];       // words still to be shown as the AI says them
 let frame = 0;        // the running followVoice loop
 let visit = 0;        // changes when the player leaves a match, so late answers are ignored
 let upcoming = null;  // the next round, requested while the AI reacts
+let setup = null;     // match length and points, from the server
+let slot = 0;         // which lamp the current statement has
+let results = [];     // how each answer in this match went, for the lamps
 
 async function api(path, body) {
   const options = body && {
@@ -192,6 +220,44 @@ function show(section) {
   for (const id of ["start", "game", "end"]) $(id).hidden = id !== section;
   $("voice-row").hidden = section === "end";
   $("leave-row").hidden = section !== "game";
+  $(`fox-${section}`).append($("fox"));  // one fox, moved to the screen being shown
+  scrollTo(0, 0);
+}
+
+// The fox's face: idle, listening, thinking, caught or smug. While a statement is being told it
+// is always idle, so it never gives a lie away.
+function mood(name) {
+  $("fox").dataset.mood = name;
+}
+
+for (const sound of [audio, introAudio]) {
+  sound.addEventListener("playing", () => $("fox").classList.add("talking"));
+  for (const end of ["pause", "ended", "error"]) {
+    sound.addEventListener(end, () => $("fox").classList.remove("talking"));
+  }
+}
+
+// Shows a score, and the points that were just won.
+function showScore(id, score, won) {
+  $(id).textContent = score;
+  const plate = $(id).parentElement;
+  plate.querySelector(".pop")?.remove();
+  if (!won) return;
+  const pop = document.createElement("span");
+  pop.className = "pop";
+  pop.textContent = `+${won}`;
+  plate.append(pop);
+}
+
+// One lamp per statement: green for a right answer, red for a mistake, grey for silence.
+function showLamps(now) {
+  $("lamps").replaceChildren(...Array.from({ length: setup.max_rounds * setup.statements }, (_, i) => {
+    const lamp = document.createElement("i");
+    if (results[i]) lamp.className = results[i];
+    else if (i === now) lamp.className = "now";
+    if (i && i % setup.statements === 0) lamp.classList.add("next-round");
+    return lamp;
+  }));
 }
 
 // Shows one set of controls under the statement.
@@ -223,6 +289,7 @@ async function playClip(url, id, onStart) {
   if (id !== clip) return;
   URL.revokeObjectURL(audio.src);
   audio.src = URL.createObjectURL(blob);
+  measure(blob);
   onStart?.();
   await new Promise((resolve, reject) => {
     audio.onended = resolve;
@@ -231,11 +298,37 @@ async function playClip(url, id, onStart) {
   });
 }
 
+// Works out how loud a clip is at each moment, so the microphone can tell the fox from the player.
+let loudness = [];     // one number for every LOUD_MS of the clip that is playing
+const LOUD_MS = 40;
+
+async function measure(blob) {
+  const source = audio.src;
+  loudness = [];
+  try {
+    const decoder = new OfflineAudioContext(1, 1, 16000);
+    const samples = (await decoder.decodeAudioData(await blob.arrayBuffer())).getChannelData(0);
+    if (audio.src !== source) return;
+    const size = 16 * LOUD_MS;
+    for (let from = 0; from < samples.length; from += size) {
+      const piece = samples.subarray(from, from + size);
+      loudness.push(Math.sqrt(piece.reduce((sum, x) => sum + x * x, 0) / piece.length));
+    }
+  } catch { /* the microphone then only goes by how loud the room is */ }
+}
+
+// The loudest the fox was in the last moments, as sound takes a while to come back to the microphone.
+function foxLevel() {
+  const now = audio.currentTime * 1000;
+  const from = Math.max(0, Math.floor((now - 350) / LOUD_MS));
+  return audio.paused ? 0 : Math.max(0, ...loudness.slice(from, Math.ceil((now + 50) / LOUD_MS)));
+}
+
 async function speak() {
   stopAll();
   const id = clip;
   if ($("voice").checked) mic.watch();
-  $("status").textContent = "The AI is speaking...";
+  $("status").textContent = "Professor Fib is speaking...";
   try {
     await playClip(matchUrl("audio"), id, followVoice);
     if (id !== clip) return;
@@ -261,9 +354,10 @@ function lastChance() {
 async function resumeStatement() {
   const id = clip;
   panel("choices");
+  mood("idle");
   mic.watch();
   if (audio.ended) return lastChance();
-  $("status").textContent = "The AI is speaking...";
+  $("status").textContent = "Professor Fib is speaking...";
   audio.onended = () => { if (id === clip) lastChance(); };
   audio.currentTime = Math.max(0, audio.currentTime - 0.5);
   audio.play().catch(() => {});
@@ -328,12 +422,19 @@ const mic = new Mic({
     audio.pause();
     byVoice = true;
     panel("recorder");
+    mood("listening");
     $("status").textContent = "Listening...";
     startLive();
   },
   onSound: (samples) => live?.send(samples),
   onPause: () => live?.pause(),
   onDone: finishObjection,
+  foxLevel,
+  onLevel(share) {
+    $("meter").hidden = share === null;
+    $("meter").style.setProperty("--level", Math.min(1, share / 2));
+    $("meter").classList.toggle("heard", share >= 1);
+  },
 });
 
 // Shows the player's words as they talk.
@@ -369,6 +470,7 @@ async function startObjection() {
   const id = clip;
   byVoice = false;
   panel("recorder");
+  mood("listening");
   $("done").hidden = true;
   $("status").textContent = "Starting the microphone...";
   try {
@@ -426,10 +528,15 @@ function render(view) {
   upcoming = view.needs_round ? requestRound() : null;
   show("game");
   $("why").value = "";
-  $("player").textContent = `You ${view.player_score}`;
-  $("ai").textContent = `AI ${view.ai_score}`;
+  const last = view.last;
+  if (view.turn === 0) results = [];
+  else results[slot] = last.player_points ? "good" : last.outcome === "continue" ? "plain" : "bad";
+  showScore("player", view.player_score, last.player_points);
+  showScore("ai", view.ai_score, last.ai_points);
+  showLamps();
+  mood({ caught: "caught", missed: "smug", wrong_objection: "smug" }[last.outcome] || "idle");
   showWords();
-  const lines = view.last.speech || [];
+  const lines = last.speech || [];
   if (!lines.length) return advance();
   panel(null);
   react(lines);
@@ -455,9 +562,10 @@ async function advance() {
   }
   if (match.needs_round) {
     panel(null);
+    mood("thinking");
     $("statement").textContent = "";
     $("progress").textContent = `${match.topic}. Round ${match.round + 1} of ${match.max_rounds}`;
-    $("status").textContent = match.round ? "The AI is preparing the next round..." : "The AI is finding its notes...";
+    $("status").textContent = match.round ? "Professor Fib is preparing the next round..." : "Professor Fib is finding the notes...";
     try {
       upcoming ??= requestRound();
       const view = await upcoming;
@@ -482,6 +590,9 @@ function present() {
   $("progress").textContent =
     `${match.topic}. Round ${match.round} of ${match.max_rounds}, statement ${match.statement_number} of ${match.statement_count}` +
     ({ ai: ", written by AI" }[match.source] || "");
+  slot = (match.round - 1) * setup.statements + match.statement_number - 1;
+  showLamps(slot);
+  mood("idle");
   $("said").textContent = "";
   setWords("statement", match.statement);
   panel("choices");
@@ -491,16 +602,22 @@ function present() {
 function renderEnd(view) {
   mic.close();
   show("end");
+  mood({ player: "caught", ai: "smug", draw: "idle" }[view.result]);
+  localStorage.setItem("played", "yes");  // folds the instructions away next time
+  $("guide").open = false;
   $("result").textContent =
-    { player: "You win!", ai: "The AI wins", draw: "It's a draw" }[view.result];
-  $("final").textContent = `You ${view.player_score}, AI ${view.ai_score}`;
+    { player: "You win!", ai: "The fox wins", draw: "It's a draw" }[view.result];
+  $("final").textContent = `You ${view.player_score}, Fox ${view.ai_score}`;
   $("lies").replaceChildren(...view.lies.map((lie) => {
     const item = document.createElement("li");
+    const stamp = document.createElement("span");
     const said = document.createElement("div");
     const truth = document.createElement("strong");
-    said.textContent = `${lie.caught ? "Caught" : "Missed"}: "${lie.text}"`;
+    stamp.className = lie.caught ? "stamp caught" : "stamp";
+    stamp.textContent = lie.caught ? "Caught" : "Missed";
+    said.textContent = `"${lie.text}"`;
     truth.textContent = lie.truth;
-    item.append(said, truth);
+    item.append(stamp, said, truth);
     return item;
   }));
   renderUsage(view.usage);
@@ -521,6 +638,7 @@ function renderUsage(usage) {
     listen: "Heard you (Saaras v4)",
     interrupt: "Checked if you objected or agreed (Sarvam Prism)",
     judge: "Judged your explanation (Sarvam Prism)",
+    reviewer: "Checked the lies were fair (Sarvam Prism)",
   };
   const total = { ...usage, step: "Total" };
   $("usage-rows").replaceChildren(...[...usage.steps, total].map((step) => {
@@ -587,9 +705,10 @@ $("leave").onclick = () => {
   mic.close();
   upcoming = null;
   $("error").textContent = "";
+  mood("idle");
   show("start");
 };
-$("again").onclick = () => show("start");
+$("again").onclick = () => { mood("idle"); show("start"); };
 $("own").onsubmit = (event) => {
   event.preventDefault();
   const topic = $("own-topic").value.trim();
@@ -598,15 +717,17 @@ $("own").onsubmit = (event) => {
 };
 
 run(async () => {
-  const setup = await api("/api/setup");
+  setup = await api("/api/setup");
+  $("guide").open = !localStorage.getItem("played");
   $("voice").checked = setup.voice_interrupt;
   const count = (number, word) => `${number} ${word}${number === 1 ? "" : "s"}`;
   $("how-rounds").textContent = `You play ${count(setup.max_rounds, "round")} of ` +
-    `${count(setup.statements, "statement")}, with at least one lie in each round.`;
-  const { catch: caught, explain, missed, wrong } = setup.points;
+    `${count(setup.statements, "statement")}. Each round has a lie, and sometimes two.`;
+  const { catch: caught, explain, agree, missed, wrong } = setup.points;
   $("points").tBodies[0].replaceChildren(...[
     ["You catch a lie", caught, 0],
     ["You also explain why it is wrong", explain, 0],
+    ["You say a true statement is true", agree, 0],
     ["You miss a lie, or agree with it", 0, missed],
     ["You object to something true", 0, wrong],
   ].map(([what, you, ai]) => {
