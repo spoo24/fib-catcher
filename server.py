@@ -1,9 +1,13 @@
 """Web server. Start with: python server.py"""
 
 import logging
+import random
 import threading
 import uuid
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import asynccontextmanager
+from contextvars import copy_context
 from pathlib import Path
 from typing import Literal
 
@@ -16,12 +20,17 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 import config
+import game
 import graph
 import judge
+import questions
+import reactions
 import rounds
 import sarvam
+import topics
 import usage
 import voice
+import writer
 
 logging.basicConfig(level=logging.WARNING, format="%(message)s")
 log = logging.getLogger("fibcatcher")
@@ -30,7 +39,27 @@ log.setLevel(logging.INFO)
 MAX_RECORDING_BYTES = 2_000_000
 MAX_LIVE_BYTES = 25 * voice.LIVE_BYTES_PER_SECOND
 
-app = FastAPI(title="Fib Catcher")
+
+
+def warm_up():
+    """Load what the first player would otherwise wait for, and voice the fixed lines."""
+    try:
+        client = sarvam.get_client()
+        client.chat, client.decisions, client.speech_to_text  # the library loads these on first use
+        sarvam.get_live_client().speech_to_text_realtime_streaming
+    except Exception as error:
+        log.info("Not warmed up: %r", error)
+    for line in [*reactions.INTROS, *sum(reactions.CATCHPHRASES.values(), [])]:
+        prepare_clip(None, line)
+
+
+@asynccontextmanager
+async def lifespan(app):
+    questions.in_background(warm_up)
+    yield
+
+
+app = FastAPI(title="Fib Catcher", lifespan=lifespan)
 # One request at a time per match, so a double click cannot score twice.
 locks = defaultdict(threading.Lock)
 
@@ -42,6 +71,7 @@ class NewMatch(BaseModel):
 class Turn(BaseModel):
     turn: int
     objected: bool
+    agreed: bool = False  # the player said it is true. False if they said nothing.
     explanation: str = Field(default="", max_length=1000)
 
 
@@ -53,11 +83,12 @@ def public_view(match_id, state):
         "turn": state["turn"],
         "round": state["round_number"],
         "max_rounds": config.MAX_ROUNDS,
-        "win_score": config.WIN_SCORE,
+        "win_score": game.win_score(),
         "player_score": state["player_score"],
         "ai_score": state["ai_score"],
         "last": state["last"],
         "over": over,
+        "topic": state["topic"],
     }
     if over:
         view["result"] = state["result"]
@@ -111,30 +142,91 @@ def script(name: Literal["mic", "live"]):
 @app.get("/api/setup")
 def setup():
     return {
-        "topics": rounds.topics(),
+        "topics": [
+            {"name": name, **{key: topic[key] for key in ("icon", "colour", "teaser")}}
+            for name, topic in topics.TOPICS.items() if name in playable_topics()
+        ],
+        "own_topic": config.ROUND_SOURCE == "ai",
         "max_rounds": config.MAX_ROUNDS,
-        "win_score": config.WIN_SCORE,
+        "statements": config.STATEMENTS_PER_ROUND,
+        "win_score": game.win_score(),
+        "points": {"catch": game.CATCH_POINTS, "explain": game.EXPLAIN_POINTS,
+                   "missed": game.MISSED_LIE_POINTS, "wrong": game.WRONG_OBJECTION_POINTS},
         "voice_interrupt": config.VOICE_INTERRUPT,
     }
 
 
 @app.post("/api/matches")
 def new_match(body: NewMatch):
-    if body.topic not in rounds.topics():
-        raise HTTPException(400, "Unknown topic")
+    for old in graph.forget_old_matches():
+        locks.pop(old, None)
     match_id = uuid.uuid4().hex
-    return public_view(match_id, graph.start_match(match_id, body.topic))
+    name, subjects = choose_topic(match_id, " ".join(body.topic.split()))
+    return public_view(match_id, graph.start_match(match_id, name, subjects))
+
+
+def playable_topics():
+    """Without the AI, only topics with handwritten rounds can be played."""
+    return list(topics.TOPICS) if config.ROUND_SOURCE == "ai" else rounds.topics()
+
+
+def choose_topic(match_id, typed):
+    """Return the name and subjects of a card, or of a typed topic that passes the check."""
+    card = topics.find_card(typed)
+    if card in playable_topics():
+        return card, topics.TOPICS[card]["subjects"]
+    if config.ROUND_SOURCE != "ai":
+        raise HTTPException(400, "Unknown topic")
+    if not 2 <= len(typed) <= topics.MAX_LENGTH:
+        raise HTTPException(400, f"Type a topic of 2 to {topics.MAX_LENGTH} letters.")
+    try:
+        # Look for subjects while the topic is checked. They are thrown away if it is refused.
+        with usage.for_match(match_id), ThreadPoolExecutor(2) as pool:
+            checking = pool.submit(copy_context().run, topics.check_topic, typed)
+            naming = pool.submit(copy_context().run, writer.name_subjects, typed)
+        name = checking.result()
+        subjects = naming.result() if name else []
+    except Exception as error:
+        log.exception("Topic check failed")
+        raise HTTPException(503, "I could not check that topic. Try again, or pick a card.") from error
+    if name is None:
+        raise HTTPException(400, "I can't teach that one. Try something else, or pick a card.")
+    return name, subjects
 
 
 @app.post("/api/matches/{match_id}/rounds")
 def next_round(match_id: str):
-    """Write the next round. This can take several seconds."""
+    """Start the next round. It is usually ready, or nearly ready, by now."""
     if not graph.get_state(match_id):
         raise HTTPException(404, "Match not found. Start a new one.")
     with locks[match_id]:
         if graph.waiting_at(match_id) != "wait_for_round":
             raise HTTPException(409, "This round has already started.")
-        return public_view(match_id, graph.next_round(match_id))
+        state = graph.next_round(match_id)
+    if "result" not in state and not state["statements"]:
+        raise HTTPException(503, "I could not find enough good facts for that. Try again.")
+    statements = state["statements"]
+    # What the AI may say next: the statements first, then what it says after each one.
+    replies = [s["truth"] if s["is_lie"] else s.get("explanation", "") for s in statements]
+    for text in filter(None, [s["text"] for s in statements] + replies):
+        questions.in_background(prepare_clip, match_id, text)
+    return public_view(match_id, state)
+
+
+def prepare_clip(match_id, text):
+    """Voice a statement before it is needed, so there is no gap between statements."""
+    try:
+        with usage.for_match(match_id):
+            voice.speak(text)
+    except Exception as error:
+        log.info("  clip not prepared: %r", error)  # it is tried again when it is needed
+
+
+@app.get("/api/intro")
+def intro_audio():
+    """An opening line to play while the first questions are being written."""
+    path = call_voice(None, voice.speak, random.choice(reactions.INTROS))
+    return FileResponse(path, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
 
 
 @app.post("/api/matches/{match_id}/turns")
@@ -142,7 +234,7 @@ def play_turn(match_id: str, body: Turn):
     current_state(match_id, body.turn)
     with locks[match_id]:
         current_state(match_id, body.turn)
-        state = graph.take_turn(match_id, body.objected, body.explanation)
+        state = graph.take_turn(match_id, body.objected, body.explanation, body.agreed)
     return public_view(match_id, state)
 
 
@@ -184,7 +276,7 @@ def statement_audio(match_id: str, turn: int):
 async def objection_transcript(match_id: str, turn: int, request: Request,
                                seconds: float = Query(default=0, ge=0, le=60),
                                interrupted: bool = False):
-    """Turn a recording into text, and say whether it is an objection.
+    """Turn a recording into text, and say whether it is an objection or agreement.
 
     Pressing the button always means an objection. Talking over the AI has to be checked.
     """
@@ -204,7 +296,8 @@ async def objection_transcript(match_id: str, turn: int, request: Request,
 async def listen_live(socket: WebSocket, match_id: str, turn: int, interrupted: bool = False):
     """The same as the transcript, but it sends the words back while the player talks.
 
-    The page sends raw audio, then "end". If this fails, it closes without an answer, and the
+    The page sends raw audio, "pause" at each short silence, then "end". A pause after a clear
+    "yes, that's true" is answered at once, as waiting for more feels slow. If this fails, it closes without an answer, and the
     page sends the whole recording to the transcript instead.
     """
     await socket.accept()
@@ -214,7 +307,10 @@ async def listen_live(socket: WebSocket, match_id: str, turn: int, interrupted: 
         await socket.close(1008)
         return
 
+    heard, answered = "", False
+
     async def chunks():
+        nonlocal answered
         size = 0
         while size < MAX_LIVE_BYTES:
             message = await socket.receive()
@@ -222,17 +318,27 @@ async def listen_live(socket: WebSocket, match_id: str, turn: int, interrupted: 
                 raise WebSocketDisconnect
             if message.get("text") == "end":
                 return
+            if message.get("text") == "pause" and interrupted and heard:
+                answer = await understood(match_id, state, heard, interrupted)
+                if answer["agreed"]:
+                    answered = True
+                    await socket.send_json(answer)
+                    return
             if message.get("bytes"):
                 size += len(message["bytes"])
                 yield message["bytes"]
 
     async def on_partial(text):
-        await socket.send_json({"partial": text})
+        nonlocal heard
+        heard = text
+        if not answered:
+            await socket.send_json({"partial": text})
 
     try:
         with usage.for_match(match_id):
             text = await voice.transcribe_live(chunks(), on_partial)
-        await socket.send_json(await understood(match_id, state, text, interrupted))
+        if not answered:
+            await socket.send_json(await understood(match_id, state, text, interrupted))
         await socket.close()
     except WebSocketDisconnect:
         pass  # the player cancelled
@@ -245,21 +351,23 @@ async def listen_live(socket: WebSocket, match_id: str, turn: int, interrupted: 
 
 
 async def understood(match_id, state, text, interrupted):
-    objection = bool(text)
+    kind = "objection" if text else "echo"
     if text and interrupted:
         statement = state["statements"][state["index"]]["text"]
-        objection = await run_in_threadpool(is_objection, match_id, statement, text)
-    return {"text": text, "objection": objection}
+        kind = await run_in_threadpool(kind_of_interruption, match_id, statement, text)
+    return {"text": text, "objection": kind == "objection", "agreed": kind == "agreement",
+            # Not meant for the AI, so the page listens less eagerly from now on.
+            "noise": kind in ("echo", "chatter")}
 
 
-def is_objection(match_id, statement, text):
+def kind_of_interruption(match_id, statement, text):
     try:
         with usage.for_match(match_id):
-            return judge.is_objection(statement, text)
+            return judge.interruption(statement, text)
     except Exception:
-        # Carry on with the lesson. The player can still use the button.
+        # Carry on with the lesson. The player can still use the buttons.
         log.exception("Could not check the interruption")
-        return False
+        return "reaction"
 
 
 if __name__ == "__main__":

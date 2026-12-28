@@ -8,7 +8,7 @@
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
   body { margin: 0; font: 18px/1.5 system-ui, sans-serif; background: #f6f3ec; color: #22252b; }
-  main { max-width: 680px; margin: 0 auto; padding: 32px 20px; }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 20px; }
   h1 { margin: 0 0 8px; font-size: 32px; }
   button { font: inherit; font-weight: 600; padding: 12px 20px; border: 2px solid #22252b;
            border-radius: 8px; background: #fff; color: inherit; cursor: pointer; }
@@ -20,7 +20,25 @@
   .muted { color: #5c6069; }
   #statement { font-size: 26px; line-height: 1.35; min-height: 110px; margin: 16px 0; }
   textarea { width: 100%; font: inherit; padding: 10px; border-radius: 8px; }
+  h2 { margin: 28px 0 8px; font-size: 22px; }
   li { margin-bottom: 16px; }
+  #how { margin: 0 0 16px; padding-left: 24px; }
+  #how li { margin-bottom: 6px; }
+  #topics { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 16px; }
+  .card { display: flex; flex-direction: column; gap: 4px; min-height: 164px; padding: 16px; text-align: left;
+          border: 2px solid transparent; border-top: 6px solid var(--colour); border-radius: 12px; background: #fff;
+          box-shadow: 0 2px 6px rgb(0 0 0 / .08); transition: transform .15s, box-shadow .15s; }
+  button.card { justify-content: flex-start; }
+  .card:hover:not(:disabled), .card:focus-within { transform: translateY(-4px); box-shadow: 0 8px 18px rgb(0 0 0 / .14); }
+  .card.chosen { opacity: 1; border-color: var(--colour); animation: waiting 1.2s ease-in-out infinite alternate; }
+  .card .icon { font-size: 32px; line-height: 1.2; }
+  .card strong { font-size: 20px; }
+  .card .teaser { font-size: 16px; font-weight: 400; color: #5c6069; }
+  .card input { width: 100%; font: inherit; font-size: 16px; padding: 8px; border: 1px solid #a9adb5; border-radius: 8px; }
+  form.card button { padding: 6px 12px; font-size: 16px; }
+  input:focus-visible { outline: 3px solid #2f6fdb; outline-offset: 2px; }
+  @keyframes waiting { to { background: color-mix(in srgb, var(--colour) 14%, #fff); } }
+  @media (prefers-reduced-motion: reduce) { .card, .card.chosen { transition: none; animation: none; } }
   details { margin-top: 32px; }
   summary { cursor: pointer; color: #5c6069; }
   #statement span { opacity: 0; transition: opacity .15s; }
@@ -37,8 +55,27 @@
 <main>
   <section id="start">
     <h1>Fib Catcher</h1>
-    <p>The AI teacher slips lies into its lesson. Object when you hear one. <span id="rules"></span></p>
-    <div id="topics" class="row"></div>
+    <p>Your AI teacher knows a lot, but it slips lies into the lesson. Can you catch them?</p>
+    <h2>How to play</h2>
+    <ol id="how">
+      <li><strong>Pick a topic</strong> and listen. <span id="how-rounds"></span></li>
+      <li><strong>Heard a lie?</strong> Interrupt! Say "that's wrong" and why, or press Objection.</li>
+      <li><strong>Sounds true?</strong> Say "yes, that's true", or stay quiet and the lesson goes on.</li>
+    </ol>
+    <table id="points">
+      <thead><tr><th>What happens</th><th>You</th><th>AI</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <p class="muted"><span id="rules"></span> You can speak English, Hindi, Kannada or a mix.</p>
+    <h2>Pick a topic</h2>
+    <div id="topics">
+      <form id="own" class="card" style="--colour: #22252b" hidden>
+        <span class="icon">✏️</span>
+        <label for="own-topic"><strong>Pick your own</strong></label>
+        <input id="own-topic" maxlength="60" placeholder="cricket, chai, volcanoes..." autocomplete="off">
+        <button>Teach me</button>
+      </form>
+    </div>
   </section>
 
   <section id="game" hidden>
@@ -102,6 +139,8 @@ const GRACE_MS = 2000;            // time to object after a statement ends
 const READ_MS = 4000;             // time to read a line if voice is not available
 
 const audio = new Audio();
+const introAudio = new Audio();
+let intro = null;      // resolves when the opening line has been said
 let match = null;
 let clip = 0;         // changes whenever speech or recording should stop
 let timer = null;
@@ -272,6 +311,7 @@ const mic = new Mic({
     startLive();
   },
   onSound: (samples) => live?.send(samples),
+  onPause: () => live?.pause(),
   onDone: finishObjection,
 });
 
@@ -279,6 +319,9 @@ const mic = new Mic({
 function startLive() {
   live = new Live(`${matchUrl("listen")}&interrupted=${byVoice}`,
                   (text) => { $("said").textContent = text; });
+  const talk = live;
+  // An answer before the player has finished means they agreed, so stop listening.
+  talk.answer.then((answer) => { if (answer && live === talk) mic.finish(); });
 }
 
 // Turns interrupting by talking on or off.
@@ -338,9 +381,11 @@ function finishObjection(recording, seconds) {
       if (response?.ok) heard = await response.json();
     } catch { /* handled below */ }
     $("said").textContent = heard.text;
-    if (byVoice && !heard.objection) {
+    if (byVoice && heard.agreed) {
+      await playTurn(false, "", true);
+    } else if (byVoice && !heard.objection) {
       $("said").textContent = "";
-      mic.falseAlarm();
+      if (heard.noise || !heard.text) mic.falseAlarm();
       resumeStatement();
     } else if (!heard.text) {
       panel("explain");
@@ -383,8 +428,8 @@ async function advance() {
   if (match.needs_round) {
     panel(null);
     $("statement").textContent = "";
-    $("progress").textContent = `Round ${match.round + 1} of ${match.max_rounds}`;
-    $("status").textContent = "The AI is preparing the next round...";
+    $("progress").textContent = `${match.topic}. Round ${match.round + 1} of ${match.max_rounds}`;
+    $("status").textContent = match.round ? "The AI is preparing the next round..." : "The AI is finding its notes...";
     try {
       upcoming ??= requestRound();
       match = await upcoming;
@@ -395,6 +440,7 @@ async function advance() {
     } finally {
       upcoming = null;
     }
+    await intro;
     if (match.over) return renderEnd(match);
   }
   present();
@@ -402,8 +448,8 @@ async function advance() {
 
 function present() {
   $("progress").textContent =
-    `Round ${match.round} of ${match.max_rounds}, statement ${match.statement_number} of ${match.statement_count}` +
-    (match.source === "ai" ? ", written by AI" : "");
+    `${match.topic}. Round ${match.round} of ${match.max_rounds}, statement ${match.statement_number} of ${match.statement_count}` +
+    ({ ai: ", written by AI" }[match.source] || "");
   $("said").textContent = "";
   setWords(match.statement);
   panel("choices");
@@ -435,12 +481,13 @@ function renderUsage(usage) {
   $("usage-summary").textContent =
     `Behind the scenes: ${usage.calls} AI ${usage.calls === 1 ? "call" : "calls"}, ₹${usage.cost.toFixed(2)}`;
   const names = {
-    teacher: "Wrote the lesson (Sarvam 105B)",
-    liar: "Wrote the lies (Sarvam 105B)",
+    topic: "Checked your topic (Sarvam 105B)",
+    subjects: "Found subjects in your topic (DeepSeek V4.1 Flash)",
+    question: "Wrote the questions (DeepSeek V4.1 Flash)",
     checker: "Checked the facts (DeepSeek V4.1 Flash)",
     speak: "AI voice (Bulbul v4 Flash)",
     listen: "Heard you (Saaras v4)",
-    interrupt: "Checked if you objected (Sarvam Prism)",
+    interrupt: "Checked if you objected or agreed (Sarvam Prism)",
     judge: "Judged your explanation (Sarvam Prism)",
   };
   const total = { ...usage, step: "Total" };
@@ -457,14 +504,40 @@ function renderUsage(usage) {
   }));
 }
 
-async function playTurn(objected, explanation = "") {
-  const body = { turn: match.turn, objected, explanation: explanation.slice(0, 1000) };
+// Says an opening line while the first questions are written. The game works without it.
+function playIntro() {
+  return new Promise((resolve) => {
+    introAudio.onended = introAudio.onerror = introAudio.onpause = resolve;
+    introAudio.src = `/api/intro?${Date.now()}`;
+    introAudio.play().catch(resolve);
+  });
+}
+
+function startMatch(topic, card) {
+  run(async () => {
+    card.classList.add("chosen");  // shows which card is getting ready
+    try {
+      intro = playIntro();
+      if ($("voice").checked) useVoice();  // asks for the microphone while the round is written
+      render(await api("/api/matches", { topic }));
+    } catch (error) {
+      introAudio.pause();
+      throw error;
+    } finally {
+      card.classList.remove("chosen");
+    }
+  });
+}
+
+// `agreed` means the player said it is true. Saying nothing just moves on.
+async function playTurn(objected, explanation = "", agreed = false) {
+  const body = { turn: match.turn, objected, agreed, explanation: explanation.slice(0, 1000) };
   render(await api(`/api/matches/${match.match_id}/turns`, body));
 }
 
-function sendTurn(objected, explanation) {
+function sendTurn(objected, explanation, agreed) {
   stopAll();
-  run(() => playTurn(objected, explanation));
+  run(() => playTurn(objected, explanation, agreed));
 }
 
 $("object").onclick = startObjection;
@@ -473,24 +546,55 @@ $("voice").onchange = useVoice;
 $("type").onclick = () => { stopAll(); panel("explain"); };
 $("resume").onclick = advance;
 document.querySelectorAll(".cancel").forEach((b) => (b.onclick = present));
-$("next").onclick = () => sendTurn(false);
+$("next").onclick = () => sendTurn(false, "", true);
 $("explain").onsubmit = (event) => { event.preventDefault(); sendTurn(true, $("why").value.trim()); };
 $("again").onclick = () => show("start");
+$("own").onsubmit = (event) => {
+  event.preventDefault();
+  const topic = $("own-topic").value.trim();
+  if (topic) startMatch(topic, $("own"));
+  else $("own-topic").focus();
+};
 
 run(async () => {
   const setup = await api("/api/setup");
   $("voice").checked = setup.voice_interrupt;
+  const count = (number, word) => `${number} ${word}${number === 1 ? "" : "s"}`;
+  $("how-rounds").textContent = `You play ${count(setup.max_rounds, "round")} of ` +
+    `${count(setup.statements, "statement")}, with at least one lie in each round.`;
+  const { catch: caught, explain, missed, wrong } = setup.points;
+  $("points").tBodies[0].replaceChildren(...[
+    ["You catch a lie", caught, 0],
+    ["You also explain why it is wrong", explain, 0],
+    ["You miss a lie, or agree with it", 0, missed],
+    ["You object to something true", 0, wrong],
+  ].map(([what, you, ai]) => {
+    const row = document.createElement("tr");
+    row.append(...[what, you && `+${you}`, ai && `+${ai}`].map((value) => {
+      const cell = document.createElement("td");
+      cell.textContent = value;
+      return cell;
+    }));
+    return row;
+  }));
   $("rules").textContent = `The higher score after ${setup.max_rounds} ` +
     `${setup.max_rounds === 1 ? "round" : "rounds"} wins, or the first to ${setup.win_score}.`;
   for (const topic of setup.topics) {
-    const button = document.createElement("button");
-    button.textContent = topic;
-    button.onclick = () => run(async () => {
-      if ($("voice").checked) useVoice();  // asks for the microphone while the round is written
-      render(await api("/api/matches", { topic }));
-    });
-    $("topics").append(button);
+    const card = document.createElement("button");
+    card.className = "card";
+    card.style.setProperty("--colour", topic.colour);
+    for (const [tag, kind, text] of [
+      ["span", "icon", topic.icon], ["strong", "", topic.name], ["span", "teaser", topic.teaser],
+    ]) {
+      const part = document.createElement(tag);
+      part.className = kind;
+      part.textContent = text;
+      card.append(part);
+    }
+    card.onclick = () => startMatch(topic.name, card);
+    $("own").before(card);
   }
+  $("own").hidden = !setup.own_topic;
 });
 </script>
 </body>

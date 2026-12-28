@@ -10,7 +10,7 @@ SMALL_WORDS = set(
 
 
 def _main_words(text):
-    words = re.findall(r"\w+", text.lower().replace("'", ""))
+    words = re.findall(r"\w+", re.sub("['\u2019]", "", text.lower()))
     return {word.rstrip("s") for word in words if word not in SMALL_WORDS}
 
 
@@ -21,3 +21,23 @@ def is_similar(first, second):
 
 def is_repeat(text, earlier):
     return any(is_similar(text, other) for other in earlier)
+
+
+def same_subject(first, second, topic=""):
+    """True if two subjects are about the same thing, however they are worded.
+
+    A subject often starts with a name, as in "Mysore Pak, created in the palace kitchen", so
+    the names are compared too. Words from the topic itself do not count.
+    """
+    if first == second:
+        return True
+    ignore = _main_words(topic)
+    for a, b in ((first, second), (_name(first), _name(second))):
+        a, b = _main_words(a) - ignore, _main_words(b) - ignore
+        if a and b and len(a & b) / min(len(a), len(b)) >= SAME:
+            return True
+    return False
+
+
+def _name(subject):
+    return re.split(r"[,:;(]|\s[-\u2013\u2014]\s", subject)[0]
