@@ -1,0 +1,642 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fib Catcher</title>
+<style>
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; font: 18px/1.5 system-ui, sans-serif; background: #f6f3ec; color: #22252b; }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 20px; }
+  h1 { margin: 0 0 8px; font-size: 32px; }
+  button { font: inherit; font-weight: 600; padding: 12px 20px; border: 2px solid #22252b;
+           border-radius: 8px; background: #fff; color: inherit; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  button:focus-visible, textarea:focus-visible { outline: 3px solid #2f6fdb; outline-offset: 2px; }
+  .quiet { padding: 6px 12px; border-color: #a9adb5; font-size: 16px; font-weight: 400; }
+  .danger { background: #c22f2f; border-color: #c22f2f; color: #fff; }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px; }
+  .scores { display: flex; justify-content: space-between; font-size: 22px; font-weight: 700; }
+  .muted { color: #5c6069; }
+  #statement { font-size: 26px; line-height: 1.35; min-height: 110px; margin: 16px 0; }
+  textarea { width: 100%; font: inherit; padding: 10px; border-radius: 8px; }
+  h2 { margin: 28px 0 8px; font-size: 22px; }
+  li { margin-bottom: 16px; }
+  #how { margin: 0 0 16px; padding-left: 24px; }
+  #how li { margin-bottom: 6px; }
+  #topics { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 16px; }
+  .card { display: flex; flex-direction: column; gap: 4px; min-height: 164px; padding: 16px; text-align: left;
+          border: 2px solid transparent; border-top: 6px solid var(--colour); border-radius: 12px; background: #fff;
+          box-shadow: 0 2px 6px rgb(0 0 0 / .08); transition: transform .15s, box-shadow .15s; }
+  button.card { justify-content: flex-start; }
+  .card:hover:not(:disabled), .card:focus-within { transform: translateY(-4px); box-shadow: 0 8px 18px rgb(0 0 0 / .14); }
+  .card.chosen { opacity: 1; border-color: var(--colour); animation: waiting 1.2s ease-in-out infinite alternate; }
+  .card .icon { font-size: 32px; line-height: 1.2; }
+  .card strong { font-size: 20px; }
+  .card .teaser { font-size: 16px; font-weight: 400; color: #5c6069; }
+  .card input { width: 100%; font: inherit; font-size: 16px; padding: 8px; border: 1px solid #a9adb5; border-radius: 8px; }
+  form.card button { padding: 6px 12px; font-size: 16px; }
+  input:focus-visible { outline: 3px solid #2f6fdb; outline-offset: 2px; }
+  @keyframes waiting { to { background: color-mix(in srgb, var(--colour) 14%, #fff); } }
+  @media (prefers-reduced-motion: reduce) { .card, .card.chosen { transition: none; animation: none; } }
+  details { margin-top: 32px; }
+  summary { cursor: pointer; color: #5c6069; }
+  .words span { opacity: 0; transition: opacity .15s; }
+  .words span.shown { opacity: 1; }
+  #reply { font-size: 22px; line-height: 1.4; margin: 12px 0; }
+  #reply:not(:empty)::before { content: "AI: "; font-weight: 700; }
+  #said { font-size: 20px; min-height: 30px; margin: 0; }
+  #said:not(:empty)::before { content: "You: "; font-weight: 700; }
+  table { border-collapse: collapse; width: 100%; margin-bottom: 8px; }
+  th, td { text-align: right; padding: 6px 8px; border-bottom: 1px solid #d5d1c6; }
+  th:first-child, td:first-child { text-align: left; }
+  #error { color: #a32020; }
+</style>
+</head>
+<body>
+<main>
+  <section id="start">
+    <h1>Fib Catcher</h1>
+    <p>Your AI teacher knows a lot, but it slips lies into the lesson. Can you catch them?</p>
+    <h2>How to play</h2>
+    <ol id="how">
+      <li><strong>Pick a topic</strong> and listen. <span id="how-rounds"></span></li>
+      <li><strong>Heard a lie?</strong> Interrupt! Say "that's wrong" and why, or press Objection.</li>
+      <li><strong>Sounds true?</strong> Say "yes, that's true", or stay quiet and the lesson goes on.</li>
+    </ol>
+    <table id="points">
+      <thead><tr><th>What happens</th><th>You</th><th>AI</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <p class="muted"><span id="rules"></span> You can speak English, Hindi, Kannada or a mix.</p>
+    <h2>Pick a topic</h2>
+    <div id="topics">
+      <form id="own" class="card" style="--colour: #22252b" hidden>
+        <span class="icon">✏️</span>
+        <label for="own-topic"><strong>Pick your own</strong></label>
+        <input id="own-topic" maxlength="60" placeholder="cricket, chai, volcanoes..." autocomplete="off">
+        <button>Teach me</button>
+      </form>
+    </div>
+  </section>
+
+  <section id="game" hidden>
+    <div class="scores"><span id="player"></span><span id="ai"></span></div>
+    <p id="progress" class="muted"></p>
+    <p id="statement" class="words"></p>
+    <p id="said"></p>
+    <p id="reply" class="words"></p>
+    <p id="status" class="muted" aria-live="polite"></p>
+    <div id="choices" class="row">
+      <button id="object" class="danger">Objection!</button>
+      <button id="next">Sounds true, continue</button>
+    </div>
+    <div id="recorder" hidden>
+      <strong>Say why it is wrong, in English or mixed speech.</strong>
+      <div class="row">
+        <button id="done" class="danger">Done speaking</button>
+        <button id="type">Type instead</button>
+        <button class="cancel">Cancel</button>
+      </div>
+    </div>
+    <div id="held" class="row" hidden>
+      <button id="resume">Try again</button>
+    </div>
+    <form id="explain" hidden>
+      <label for="why">Why is it wrong?</label>
+      <textarea id="why" rows="2" maxlength="1000"></textarea>
+      <div class="row">
+        <button class="danger">Submit objection</button>
+        <button type="button" class="cancel">Cancel</button>
+      </div>
+    </form>
+  </section>
+
+  <section id="end" hidden>
+    <h1 id="result"></h1>
+    <p id="final"></p>
+    <h2>Every lie, corrected</h2>
+    <ol id="lies"></ol>
+    <button id="again">Play again</button>
+    <details id="usage">
+      <summary id="usage-summary"></summary>
+      <table>
+        <thead><tr><th>Step</th><th>Calls</th><th>Tokens</th><th>Time</th><th>Cost</th></tr></thead>
+        <tbody id="usage-rows"></tbody>
+      </table>
+      <p class="muted">Estimated from Sarvam's list prices, without GST. Saved clips and rounds are free.</p>
+    </details>
+  </section>
+
+  <p id="leave-row" hidden><button id="leave" class="quiet">Leave match</button></p>
+  <p id="voice-row" class="muted">
+    <label><input type="checkbox" id="voice"> Interrupt by talking (works best with headphones)</label>
+    <span id="voice-note" role="status"></span>
+  </p>
+  <p id="error" role="alert"></p>
+</main>
+<script src="/mic.js"></script>
+<script src="/live.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const GRACE_MS = 2000;            // time to object after a statement ends
+const READ_MS = 4000;             // time to read a line if voice is not available
+
+const audio = new Audio();
+const introAudio = new Audio();
+let intro = null;      // resolves when the opening line has been said
+let match = null;
+let clip = 0;         // changes whenever speech or recording should stop
+let timer = null;
+let byVoice = false;  // the player interrupted by talking, not with the button
+let live = null;       // sends the player's voice while they talk
+let words = [];       // words still to be shown as the AI says them
+let frame = 0;        // the running followVoice loop
+let visit = 0;        // changes when the player leaves a match, so late answers are ignored
+let upcoming = null;  // the next round, requested while the AI reacts
+
+async function api(path, body) {
+  const options = body && {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  };
+  let response, data;
+  try {
+    response = await fetch(path, options);
+    data = await response.json();
+  } catch {
+    throw new Error("The game server did not answer properly. Please try again.");
+  }
+  if (response.ok) return data;
+  throw new Error(typeof data.detail === "string" ? data.detail : "Something went wrong.");
+}
+
+// Disables every button while a request runs, and shows any error.
+async function run(task) {
+  const buttons = document.querySelectorAll("button");
+  buttons.forEach((b) => (b.disabled = true));
+  $("error").textContent = "";
+  try {
+    await task();
+  } catch (error) {
+    $("error").textContent = error.message;
+    $("error").scrollIntoView({ block: "nearest" });  // it is at the bottom of the page
+  } finally {
+    document.querySelectorAll("button").forEach((b) => (b.disabled = false));
+  }
+}
+
+function show(section) {
+  for (const id of ["start", "game", "end"]) $(id).hidden = id !== section;
+  $("voice-row").hidden = section === "end";
+  $("leave-row").hidden = section !== "game";
+}
+
+// Shows one set of controls under the statement.
+function panel(name) {
+  for (const id of ["choices", "recorder", "explain", "held"]) $(id).hidden = id !== name;
+  if (name === "explain") $("why").focus();
+}
+
+function matchUrl(action) {
+  return `/api/matches/${match.match_id}/${action}?turn=${match.turn}`;
+}
+
+function stopAll() {
+  clip++;
+  clearTimeout(timer);
+  audio.pause();
+  mic.stop();
+  live?.close();
+  live = null;
+  if (!$("voice").checked) mic.close();
+  $("status").textContent = "";
+}
+
+// Plays one clip to the end. Rejects if it cannot be played.
+async function playClip(url, id, onStart) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error("No voice");
+  const blob = await response.blob();
+  if (id !== clip) return;
+  URL.revokeObjectURL(audio.src);
+  audio.src = URL.createObjectURL(blob);
+  onStart?.();
+  await new Promise((resolve, reject) => {
+    audio.onended = resolve;
+    audio.onerror = reject;
+    audio.play().catch(reject);
+  });
+}
+
+async function speak() {
+  stopAll();
+  const id = clip;
+  if ($("voice").checked) mic.watch();
+  $("status").textContent = "The AI is speaking...";
+  try {
+    await playClip(matchUrl("audio"), id, followVoice);
+    if (id !== clip) return;
+    showWords();
+    lastChance();
+  } catch {
+    if (id !== clip) return;
+    showWords();
+    $("status").textContent = "Voice is not available. Read the statement instead.";
+  }
+}
+
+function lastChance() {
+  $("status").textContent = "Last chance to object...";
+  timer = setTimeout(function next() {
+    // The player may have just started talking, so give them a moment.
+    if (mic.speechMs > 0) timer = setTimeout(next, 200);
+    else sendTurn(false);
+  }, GRACE_MS);
+}
+
+// Carries on after a false alarm, from where the AI was stopped.
+async function resumeStatement() {
+  const id = clip;
+  panel("choices");
+  mic.watch();
+  if (audio.ended) return lastChance();
+  $("status").textContent = "The AI is speaking...";
+  audio.onended = () => { if (id === clip) lastChance(); };
+  audio.currentTime = Math.max(0, audio.currentTime - 0.5);
+  audio.play().catch(() => {});
+}
+
+// Lays out a statement or reply with every word hidden, and works out when each one is said.
+// Bulbul gives no timings, so longer words and pauses at punctuation get more time.
+function setWords(id, text) {
+  cancelAnimationFrame(frame);  // it may still be following the last clip
+  let total = 0;
+  words = text.split(" ").map((word) => {
+    const span = document.createElement("span");
+    span.textContent = word;
+    const start = total;
+    total += word.length + 2 + (/[,.;:?!]$/.test(word) ? 4 : 0);
+    return { span, start };
+  });
+  words.forEach((word) => (word.start /= total));
+  $(id).replaceChildren(...words.flatMap(({ span }) => [span, " "]));
+}
+
+function showWords(upTo = 1) {
+  words = words.filter(({ span, start }) => {
+    if (start <= upTo) span.classList.add("shown");
+    return start > upTo;
+  });
+}
+
+// Follows the voice, so the words also stop when the AI is interrupted.
+function followVoice() {
+  if (!words.length) return;
+  if (audio.duration) showWords((audio.currentTime + 0.1) / audio.duration);
+  frame = requestAnimationFrame(followVoice);
+}
+
+// The AI says its catchphrase and correction, then the lesson moves on by itself.
+async function react(lines) {
+  const id = clip;
+  for (let part = 0; part < lines.length; part++) {
+    try {
+      await playClip(`${matchUrl("reaction")}&part=${part}`, id, () => {
+        setWords("reply", lines[part]);
+        followVoice();
+      });
+      if (id === clip) showWords();
+    } catch {
+      if (id !== clip) return;
+      // Without voice, show the whole line so the player still learns the answer.
+      setWords("reply", lines[part]);
+      showWords();
+      await new Promise((resolve) => setTimeout(resolve, READ_MS));
+    }
+    if (id !== clip) return;
+  }
+  advance();
+}
+
+const mic = new Mic({
+  onInterrupt() {
+    clip++;
+    clearTimeout(timer);
+    audio.pause();
+    byVoice = true;
+    panel("recorder");
+    $("status").textContent = "Listening...";
+    startLive();
+  },
+  onSound: (samples) => live?.send(samples),
+  onPause: () => live?.pause(),
+  onDone: finishObjection,
+});
+
+// Shows the player's words as they talk.
+function startLive() {
+  live = new Live(`${matchUrl("listen")}&interrupted=${byVoice}`,
+                  (text) => { $("said").textContent = text; });
+  const talk = live;
+  // An answer before the player has finished means they agreed, so stop listening.
+  talk.answer.then((answer) => { if (answer && live === talk) mic.finish(); });
+}
+
+// Turns interrupting by talking on or off.
+async function useVoice() {
+  $("voice-note").textContent = "";
+  if (!$("voice").checked) {
+    if (mic.mode === "watch") mic.stop();
+    if (mic.mode === "off") mic.close();
+    return;
+  }
+  try {
+    await mic.open();
+    // Only while a statement is on. Before that there is no match to object to.
+    const playing = !$("game").hidden && !$("choices").hidden;
+    if (playing && mic.mode === "off") mic.watch();
+  } catch {
+    $("voice").checked = false;
+    $("voice-note").textContent = "No microphone available, so use the button.";
+  }
+}
+
+async function startObjection() {
+  stopAll();
+  const id = clip;
+  byVoice = false;
+  panel("recorder");
+  $("done").hidden = true;
+  $("status").textContent = "Starting the microphone...";
+  try {
+    await mic.open();
+    if (id !== clip) return;
+    startLive();
+    mic.record();
+    $("done").hidden = false;
+    $("status").textContent = "Listening...";
+  } catch {
+    if (id !== clip) return;
+    panel("explain");
+    $("status").textContent = "No microphone available. Type your reason instead.";
+  }
+}
+
+function finishObjection(recording, seconds) {
+  run(async () => {
+    const talk = live;
+    live = null;  // so stopAll() leaves it open for the final words
+    stopAll();
+    $("status").textContent = "Understanding what you said...";
+    let heard = { text: "", objection: false };
+    if (!recording) talk?.close();
+    const fromLive = recording && await talk?.finish();
+    if (fromLive) heard = fromLive;
+    else try {
+      // Live words did not work, so send the whole recording.
+      const url = `${matchUrl("transcript")}&seconds=${seconds.toFixed(1)}&interrupted=${byVoice}`;
+      const response = recording && await fetch(url, {
+        method: "POST", headers: { "Content-Type": recording.type }, body: recording,
+      });
+      if (response?.ok) heard = await response.json();
+    } catch { /* handled below */ }
+    $("said").textContent = heard.text;
+    if (heard.objection || heard.agreed) mic.heardWell();
+    if (byVoice && heard.agreed) {
+      await playTurn(false, "", true);
+    } else if (byVoice && !heard.objection) {
+      $("said").textContent = "";
+      if (heard.noise || !heard.text) mic.falseAlarm();
+      resumeStatement();
+    } else if (!heard.text) {
+      panel("explain");
+      $("status").textContent = "I could not hear that. Type your reason instead.";
+    } else {
+      await playTurn(true, heard.text);
+    }
+  });
+}
+
+function render(view) {
+  stopAll();
+  match = view;
+  upcoming = view.needs_round ? requestRound() : null;
+  show("game");
+  $("why").value = "";
+  $("player").textContent = `You ${view.player_score}`;
+  $("ai").textContent = `AI ${view.ai_score}`;
+  showWords();
+  const lines = view.last.speech || [];
+  if (!lines.length) return advance();
+  panel(null);
+  react(lines);
+}
+
+function requestRound() {
+  const request = api(`/api/matches/${match.match_id}/rounds`, {});
+  request.catch(() => {});  // advance() reports the error
+  return request;
+}
+
+// Moves to the next statement, waiting for a new round if one is needed.
+async function advance() {
+  const current = visit;
+  $("said").textContent = "";
+  $("reply").textContent = "";
+  if (match.over) {
+    // Ask again, so the cost includes the last reaction.
+    const final = await api(`/api/matches/${match.match_id}`).catch(() => match);
+    if (current !== visit) return;
+    match = final;
+    return renderEnd(match);
+  }
+  if (match.needs_round) {
+    panel(null);
+    $("statement").textContent = "";
+    $("progress").textContent = `${match.topic}. Round ${match.round + 1} of ${match.max_rounds}`;
+    $("status").textContent = match.round ? "The AI is preparing the next round..." : "The AI is finding its notes...";
+    try {
+      upcoming ??= requestRound();
+      const view = await upcoming;
+      if (current !== visit) return;
+      match = view;
+    } catch (error) {
+      if (current !== visit) return;
+      $("status").textContent = `${error.message} `;
+      panel("held");
+      return;
+    } finally {
+      if (current === visit) upcoming = null;
+    }
+    await intro;
+    if (current !== visit) return;
+    if (match.over) return renderEnd(match);
+  }
+  present();
+}
+
+function present() {
+  $("progress").textContent =
+    `${match.topic}. Round ${match.round} of ${match.max_rounds}, statement ${match.statement_number} of ${match.statement_count}` +
+    ({ ai: ", written by AI" }[match.source] || "");
+  $("said").textContent = "";
+  setWords("statement", match.statement);
+  panel("choices");
+  speak();
+}
+
+function renderEnd(view) {
+  mic.close();
+  show("end");
+  $("result").textContent =
+    { player: "You win!", ai: "The AI wins", draw: "It's a draw" }[view.result];
+  $("final").textContent = `You ${view.player_score}, AI ${view.ai_score}`;
+  $("lies").replaceChildren(...view.lies.map((lie) => {
+    const item = document.createElement("li");
+    const said = document.createElement("div");
+    const truth = document.createElement("strong");
+    said.textContent = `${lie.caught ? "Caught" : "Missed"}: "${lie.text}"`;
+    truth.textContent = lie.truth;
+    item.append(said, truth);
+    return item;
+  }));
+  renderUsage(view.usage);
+}
+
+function renderUsage(usage) {
+  $("usage").hidden = !usage || usage.calls === 0;
+  if ($("usage").hidden) return;
+  $("usage").open = false;
+  $("usage-summary").textContent =
+    `Behind the scenes: ${usage.calls} AI ${usage.calls === 1 ? "call" : "calls"}, ₹${usage.cost.toFixed(2)}`;
+  const names = {
+    topic: "Checked your topic (Sarvam 105B)",
+    subjects: "Found subjects in your topic (DeepSeek V4.1 Flash)",
+    question: "Wrote the questions (DeepSeek V4.1 Flash)",
+    checker: "Checked the facts (DeepSeek V4.1 Flash)",
+    speak: "AI voice (Bulbul v4 Flash)",
+    listen: "Heard you (Saaras v4)",
+    interrupt: "Checked if you objected or agreed (Sarvam Prism)",
+    judge: "Judged your explanation (Sarvam Prism)",
+  };
+  const total = { ...usage, step: "Total" };
+  $("usage-rows").replaceChildren(...[...usage.steps, total].map((step) => {
+    const row = document.createElement("tr");
+    const cells = [names[step.step] || step.step, step.calls, step.tokens || "", `${step.seconds.toFixed(1)}s`,
+                   `₹${step.cost.toFixed(3)}`];
+    row.append(...cells.map((value) => {
+      const cell = document.createElement(step === total ? "th" : "td");
+      cell.textContent = value;
+      return cell;
+    }));
+    return row;
+  }));
+}
+
+// Says an opening line while the first questions are written. The game works without it.
+function playIntro() {
+  return new Promise((resolve) => {
+    introAudio.onended = introAudio.onerror = introAudio.onpause = resolve;
+    introAudio.src = `/api/intro?${Date.now()}`;
+    introAudio.play().catch(resolve);
+  });
+}
+
+function startMatch(topic, card) {
+  run(async () => {
+    card.classList.add("chosen");  // shows which card is getting ready
+    try {
+      intro = playIntro();
+      if ($("voice").checked) useVoice();  // asks for the microphone while the round is written
+      render(await api("/api/matches", { topic }));
+    } catch (error) {
+      introAudio.pause();
+      throw error;
+    } finally {
+      card.classList.remove("chosen");
+    }
+  });
+}
+
+// `agreed` means the player said it is true. Saying nothing just moves on.
+async function playTurn(objected, explanation = "", agreed = false) {
+  const body = { turn: match.turn, objected, agreed, explanation: explanation.slice(0, 1000) };
+  render(await api(`/api/matches/${match.match_id}/turns`, body));
+}
+
+function sendTurn(objected, explanation, agreed) {
+  stopAll();
+  run(() => playTurn(objected, explanation, agreed));
+}
+
+$("object").onclick = startObjection;
+$("done").onclick = () => mic.finish();
+$("voice").onchange = useVoice;
+$("type").onclick = () => { stopAll(); panel("explain"); };
+$("resume").onclick = advance;
+document.querySelectorAll(".cancel").forEach((b) => (b.onclick = present));
+$("next").onclick = () => sendTurn(false, "", true);
+$("explain").onsubmit = (event) => { event.preventDefault(); sendTurn(true, $("why").value.trim()); };
+$("leave").onclick = () => {
+  visit++;
+  stopAll();
+  introAudio.pause();
+  mic.close();
+  upcoming = null;
+  $("error").textContent = "";
+  show("start");
+};
+$("again").onclick = () => show("start");
+$("own").onsubmit = (event) => {
+  event.preventDefault();
+  const topic = $("own-topic").value.trim();
+  if (topic) startMatch(topic, $("own"));
+  else $("own-topic").focus();
+};
+
+run(async () => {
+  const setup = await api("/api/setup");
+  $("voice").checked = setup.voice_interrupt;
+  const count = (number, word) => `${number} ${word}${number === 1 ? "" : "s"}`;
+  $("how-rounds").textContent = `You play ${count(setup.max_rounds, "round")} of ` +
+    `${count(setup.statements, "statement")}, with at least one lie in each round.`;
+  const { catch: caught, explain, missed, wrong } = setup.points;
+  $("points").tBodies[0].replaceChildren(...[
+    ["You catch a lie", caught, 0],
+    ["You also explain why it is wrong", explain, 0],
+    ["You miss a lie, or agree with it", 0, missed],
+    ["You object to something true", 0, wrong],
+  ].map(([what, you, ai]) => {
+    const row = document.createElement("tr");
+    row.append(...[what, you && `+${you}`, ai && `+${ai}`].map((value) => {
+      const cell = document.createElement("td");
+      cell.textContent = value;
+      return cell;
+    }));
+    return row;
+  }));
+  $("rules").textContent = `The higher score after ${setup.max_rounds} ` +
+    `${setup.max_rounds === 1 ? "round" : "rounds"} wins, or the first to ${setup.win_score}.`;
+  for (const topic of setup.topics) {
+    const card = document.createElement("button");
+    card.className = "card";
+    card.style.setProperty("--colour", topic.colour);
+    for (const [tag, kind, text] of [
+      ["span", "icon", topic.icon], ["strong", "", topic.name], ["span", "teaser", topic.teaser],
+    ]) {
+      const part = document.createElement(tag);
+      part.className = kind;
+      part.textContent = text;
+      card.append(part);
+    }
+    card.onclick = () => startMatch(topic.name, card);
+    $("own").before(card);
+  }
+  $("own").hidden = !setup.own_topic;
+});
+</script>
+</body>
+</html>

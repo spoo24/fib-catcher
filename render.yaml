@@ -1,0 +1,14 @@
+# Hosting setup for Render (https://render.com). The Python version is in .python-version.
+services:
+  - type: web
+    name: fib-catcher
+    runtime: python
+    plan: free
+    region: singapore        # the closest to India
+    branch: develop_spoo     # every push to this branch goes live
+    buildCommand: pip install -r requirements.txt
+    startCommand: python server.py
+    healthCheckPath: /api/setup
+    envVars:
+      - key: SARVAM_API_KEY
+        sync: false          # typed into the Render dashboard, never saved here

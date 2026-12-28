@@ -6,3 +6,10 @@
 __pycache__/
 *.py[cod]
 .pytest_cache/
+
+# Call log
+usage.jsonl
+/audio
+
+# Checker results
+checks.jsonl

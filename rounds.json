@@ -1,0 +1,258 @@
+[
+  {
+    "id": "science-1",
+    "topic": "Everyday Science",
+    "difficulty": 1,
+    "statements": [
+      {
+        "text": "Plants use sunlight, water and carbon dioxide to make sugar.",
+        "is_lie": false,
+        "truth": "Plants use sunlight, water and carbon dioxide to make sugar."
+      },
+      {
+        "text": "Sound travels faster through water than through air.",
+        "is_lie": false,
+        "truth": "Sound travels faster through water than through air."
+      },
+      {
+        "text": "Seasons happen because Earth moves closer to and further from the Sun during the year.",
+        "is_lie": true,
+        "truth": "Seasons happen because Earth's axis is tilted."
+      },
+      {
+        "text": "Water expands when it freezes, which is why ice floats.",
+        "is_lie": false,
+        "truth": "Water expands when it freezes, which is why ice floats."
+      },
+      {
+        "text": "The Moon shines by reflecting sunlight.",
+        "is_lie": false,
+        "truth": "The Moon shines by reflecting sunlight."
+      }
+    ]
+  },
+  {
+    "id": "science-2",
+    "topic": "Everyday Science",
+    "difficulty": 1,
+    "statements": [
+      {
+        "text": "Light from the Sun takes about eight minutes to reach Earth.",
+        "is_lie": false,
+        "truth": "Light from the Sun takes about eight minutes to reach Earth."
+      },
+      {
+        "text": "Blood in your veins is blue until it touches oxygen.",
+        "is_lie": true,
+        "truth": "Human blood is red everywhere in the body. It is just a darker red when it carries less oxygen."
+      },
+      {
+        "text": "Diamond and graphite are both made of carbon.",
+        "is_lie": false,
+        "truth": "Diamond and graphite are both made of carbon."
+      },
+      {
+        "text": "Astronauts float on the space station because there is no gravity that far up.",
+        "is_lie": true,
+        "truth": "Gravity there is about 90 percent as strong as on the ground. Astronauts float because they are in constant free fall."
+      },
+      {
+        "text": "Metal feels colder than wood at the same temperature because it carries heat away from your hand faster.",
+        "is_lie": false,
+        "truth": "Metal feels colder than wood at the same temperature because it carries heat away from your hand faster."
+      }
+    ]
+  },
+  {
+    "id": "science-3",
+    "topic": "Everyday Science",
+    "difficulty": 2,
+    "statements": [
+      {
+        "text": "Most of the carbon in a tree's wood comes from the air, not the soil.",
+        "is_lie": false,
+        "truth": "Most of the carbon in a tree's wood comes from the air, not the soil."
+      },
+      {
+        "text": "Glass is a very slow liquid, which is why old windows are thicker at the bottom.",
+        "is_lie": true,
+        "truth": "Glass is a solid. Old panes are uneven because of how they were made."
+      },
+      {
+        "text": "Venus is hotter than Mercury, even though it is further from the Sun.",
+        "is_lie": false,
+        "truth": "Venus is hotter than Mercury, even though it is further from the Sun."
+      },
+      {
+        "text": "Octopuses have three hearts.",
+        "is_lie": false,
+        "truth": "Octopuses have three hearts."
+      },
+      {
+        "text": "In a vacuum, a heavy ball falls faster than a light one because gravity pulls it harder.",
+        "is_lie": true,
+        "truth": "In a vacuum, all objects fall at the same rate, whatever their mass."
+      }
+    ]
+  },
+  {
+    "id": "science-4",
+    "topic": "Everyday Science",
+    "difficulty": 3,
+    "statements": [
+      {
+        "text": "Water boils at a lower temperature on a mountain because the air pressure is lower.",
+        "is_lie": false,
+        "truth": "Water boils at a lower temperature on a mountain because the air pressure is lower."
+      },
+      {
+        "text": "Bananas are slightly radioactive because of their natural potassium.",
+        "is_lie": false,
+        "truth": "Bananas are slightly radioactive because of their natural potassium."
+      },
+      {
+        "text": "The sky looks blue because air scatters blue light more than red light.",
+        "is_lie": false,
+        "truth": "The sky looks blue because air scatters blue light more than red light."
+      },
+      {
+        "text": "Wings create lift because air going over the top has to catch up with the air underneath.",
+        "is_lie": true,
+        "truth": "The two airflows do not have to meet up again. Wings create lift by turning air downwards, with lower pressure above the wing."
+      },
+      {
+        "text": "A neutron has slightly more mass than a proton.",
+        "is_lie": false,
+        "truth": "A neutron has slightly more mass than a proton."
+      }
+    ]
+  },
+  {
+    "id": "ai-1",
+    "topic": "AI and Tech",
+    "difficulty": 1,
+    "statements": [
+      {
+        "text": "Machine learning systems learn patterns from data instead of relying only on handwritten rules.",
+        "is_lie": false,
+        "truth": "Machine learning systems learn patterns from data instead of relying only on handwritten rules."
+      },
+      {
+        "text": "A large language model writes text by predicting the next token again and again.",
+        "is_lie": false,
+        "truth": "A large language model writes text by predicting the next token again and again."
+      },
+      {
+        "text": "A token can be a whole word or just part of one.",
+        "is_lie": false,
+        "truth": "A token can be a whole word or just part of one."
+      },
+      {
+        "text": "When you chat with a language model, each message updates its weights, so it learns as you type.",
+        "is_lie": true,
+        "truth": "The weights stay fixed while you chat. They change only when the model is trained further."
+      },
+      {
+        "text": "GPUs suit AI because they can do many calculations in parallel.",
+        "is_lie": false,
+        "truth": "GPUs suit AI because they can do many calculations in parallel."
+      }
+    ]
+  },
+  {
+    "id": "ai-2",
+    "topic": "AI and Tech",
+    "difficulty": 1,
+    "statements": [
+      {
+        "text": "An embedding turns text into a list of numbers that captures its meaning.",
+        "is_lie": false,
+        "truth": "An embedding turns text into a list of numbers that captures its meaning."
+      },
+      {
+        "text": "RAG works by retraining the model on the documents it finds before it answers.",
+        "is_lie": true,
+        "truth": "RAG adds the documents it finds to the prompt. The model is not retrained."
+      },
+      {
+        "text": "Overfitting is when a model memorises its training data and does badly on new data.",
+        "is_lie": false,
+        "truth": "Overfitting is when a model memorises its training data and does badly on new data."
+      },
+      {
+        "text": "HTTPS encrypts the data sent between your browser and a website.",
+        "is_lie": false,
+        "truth": "HTTPS encrypts the data sent between your browser and a website."
+      },
+      {
+        "text": "Incognito mode hides the sites you visit from your internet provider.",
+        "is_lie": true,
+        "truth": "Incognito mode mainly stops your browser saving your history. Your internet provider can still see which sites you connect to."
+      }
+    ]
+  },
+  {
+    "id": "ai-3",
+    "topic": "AI and Tech",
+    "difficulty": 2,
+    "statements": [
+      {
+        "text": "Setting a language model's temperature to zero makes its answers factually accurate.",
+        "is_lie": true,
+        "truth": "A temperature of zero makes answers less random. They can still be wrong."
+      },
+      {
+        "text": "A model's context window limits how much text it can consider at once.",
+        "is_lie": false,
+        "truth": "A model's context window limits how much text it can consider at once."
+      },
+      {
+        "text": "Transformers use attention to weigh how tokens relate to each other.",
+        "is_lie": false,
+        "truth": "Transformers use attention to weigh how tokens relate to each other."
+      },
+      {
+        "text": "Deep learning is a separate field from machine learning because it uses neural networks.",
+        "is_lie": true,
+        "truth": "Deep learning is a part of machine learning that uses neural networks with many layers."
+      },
+      {
+        "text": "Fine-tuning continues training an existing model on a smaller, focused dataset.",
+        "is_lie": false,
+        "truth": "Fine-tuning continues training an existing model on a smaller, focused dataset."
+      }
+    ]
+  },
+  {
+    "id": "ai-4",
+    "topic": "AI and Tech",
+    "difficulty": 3,
+    "statements": [
+      {
+        "text": "Quantisation shrinks a model by storing its weights with less numeric precision.",
+        "is_lie": false,
+        "truth": "Quantisation shrinks a model by storing its weights with less numeric precision."
+      },
+      {
+        "text": "Backpropagation works out how much each weight contributed to the error.",
+        "is_lie": false,
+        "truth": "Backpropagation works out how much each weight contributed to the error."
+      },
+      {
+        "text": "A vector database can find items with similar meaning, not only exact keyword matches.",
+        "is_lie": false,
+        "truth": "A vector database can find items with similar meaning, not only exact keyword matches."
+      },
+      {
+        "text": "Hashing a password differs from encrypting it, because a hash is not designed to be reversed.",
+        "is_lie": false,
+        "truth": "Hashing a password differs from encrypting it, because a hash is not designed to be reversed."
+      },
+      {
+        "text": "When one class is very rare, accuracy is the most reliable measure because it counts each example equally.",
+        "is_lie": true,
+        "truth": "Accuracy misleads when one class is rare. A model that always predicts the common class still scores highly."
+      }
+    ]
+  }
+]
