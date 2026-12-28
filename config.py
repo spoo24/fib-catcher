@@ -2,7 +2,6 @@
 
 MAX_ROUNDS = 2            # rounds in a match
 STATEMENTS_PER_ROUND = 3  # statements in a round
-WIN_SCORE = 50            # reaching this ends the match early
 
 # "handwritten": only the fixed rounds in rounds.json, with no LLM calls.
 #                4 rounds per topic, with up to 5 statements each.

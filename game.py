@@ -7,6 +7,9 @@ EXPLAIN_POINTS = 5
 MISSED_LIE_POINTS = 10
 WRONG_OBJECTION_POINTS = 5
 
+MOST_LIES = 2     # in one round
+WIN_SHARE = 0.8   # share of the highest possible score that wins the match early
+
 
 def score_turn(is_lie, objected, explained=False):
     """Return (outcome, player points, AI points) for one statement."""
@@ -19,8 +22,20 @@ def score_turn(is_lie, objected, explained=False):
     return "continue", 0, 0
 
 
+def most_lies(statements):
+    """The most lies a round can have. At least one statement stays true, if there are two."""
+    return max(1, min(MOST_LIES, statements - 1))
+
+
+def win_score():
+    """The score that ends a match early. It follows the match length in config.py."""
+    highest = (config.MAX_ROUNDS * most_lies(config.STATEMENTS_PER_ROUND)
+               * (CATCH_POINTS + EXPLAIN_POINTS))
+    return round(highest * WIN_SHARE / 5) * 5  # a multiple of 5, like the points
+
+
 def reached_win_score(player, ai):
-    return player >= config.WIN_SCORE or ai >= config.WIN_SCORE
+    return max(player, ai) >= win_score()
 
 
 def winner(player, ai):

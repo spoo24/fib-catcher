@@ -1,16 +1,19 @@
 """The game flow as a LangGraph graph.
 
-wait_for_round -> teacher -> liar -> checker -> play -> judge -> score -> play, adapt or finish
+wait_for_round -> teacher -> liar -> play -> judge -> score -> play, adapt or finish
 
-The checker sends a wrong fact back to the teacher, and a bad lie back to the liar.
+The teacher takes checked questions that questions.py writes in the background. Each one is a
+truth and a matching myth. The liar picks which myths to tell.
 
 The graph pauses at wait_for_round and at play until the browser responds.
-If a step fails, or two versions are rejected, saved_round supplies a saved round instead.
+If there are not enough good questions, saved_round supplies a saved round on the same topic.
 
 Run `python graph.py` to print the diagram as Mermaid text.
 """
 
 import logging
+import random
+import time
 from typing import TypedDict
 
 from langgraph.checkpoint.memory import InMemorySaver
@@ -18,31 +21,37 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 
 import config
-import checker as fact_checker
 import game
 import judge as prism
+import questions
 import reactions
 import rounds
 import usage
-import writer
 
 log = logging.getLogger("fibcatcher")
 
-MAX_CHECKS = 2  # versions of a round to try before using a saved one
+MAX_SECONDS = 12     # longest wait for questions before trying a saved round
+LEAST_STATEMENTS = 2  # a short round on the right topic beats a full one on another
+
+FORGET_AFTER = 60 * 60  # seconds without a move before a match is cleared from memory
+
+_stocks = {}     # match id -> its questions. Like the matches, they are lost on a restart.
+_last_move = {}  # match id -> when it was last played
 
 
 class MatchState(TypedDict, total=False):
+    match_id: str
     topic: str
     difficulty: int
     round_number: int
     used_ids: list
     seen: list          # facts already used in this match
     statements: list
-    checks: int         # versions of this round the checker has seen
-    source: str         # who wrote the round: "ai" or "saved"
+    source: str         # "ai" or "saved"
     index: int          # position of the current statement in the round
     turn: int           # counts every statement, so repeated clicks can be rejected
     objected: bool
+    agreed: bool        # the player said it is true, rather than staying silent
     explanation: str
     verdict: str        # what the judge said about the explanation, or ""
     player_score: int
@@ -55,51 +64,25 @@ class MatchState(TypedDict, total=False):
 def wait_for_round(state):
     # Pausing here lets the player see the last verdict while a round is written.
     interrupt({"waiting_for": "round"})
-    return {"statements": [], "checks": 0}
+    return {"statements": []}
 
 
 def teacher(state):
-    try:
-        facts = writer.write_facts(
-            state["topic"], state["difficulty"], config.STATEMENTS_PER_ROUND,
-            state["seen"], rounds.recent_facts(state["topic"]),
-        )
-    except Exception:
-        log.exception("Teacher failed, using a saved round")
-        return {"statements": []}
-    return {"statements": facts}
+    count = config.STATEMENTS_PER_ROUND
+    taken = _stocks[state["match_id"]].take(
+        count, min(count, LEAST_STATEMENTS), state["difficulty"], MAX_SECONDS)
+    return {"statements": [{"text": q["truth"], "is_lie": False, **q} for q in taken]}
 
 
 def liar(state):
-    try:
-        statements = writer.add_lies(state["topic"], state["difficulty"], state["statements"])
-    except Exception:
-        log.exception("Liar failed, using a saved round")
-        return {"statements": []}
-    return {"statements": statements}
-
-
-def checker(state):
+    """Tell the myth instead of the truth for 1 or 2 statements. Code picks, so labels are right."""
     statements = state["statements"]
-    try:
-        verdicts = fact_checker.check([s["text"] for s in statements])
-    except Exception:
-        log.exception("Checker failed, using a saved round")
-        return {"statements": [], "checks": MAX_CHECKS}
-    rounds.log_check(state["topic"], state["difficulty"], statements, verdicts)
-    rejected = [s for s, verdict in zip(statements, verdicts)
-                if verdict != ("false" if s["is_lie"] else "true")]
-    if rejected:
-        log.info("  checker rejected: %s", " | ".join(s["text"] for s in rejected))
-        if any(not s["is_lie"] for s in rejected):
-            return {"statements": [], "checks": state["checks"] + 1}  # a wrong fact
-        # Only the lies are bad, so give the liar the original facts again.
-        facts = [{**s, "text": s["truth"], "is_lie": False} for s in statements]
-        return {"statements": facts, "checks": state["checks"] + 1}
-
+    lies = random.randint(1, game.most_lies(len(statements)))
+    chosen = random.sample(range(len(statements)), lies)
+    statements = [{**s, "text": s["myth"], "is_lie": True} if i in chosen else s
+                  for i, s in enumerate(statements)]
     round_id = rounds.save_ai_round(state["topic"], state["difficulty"], statements)
     return {
-        "checks": 0,
         "statements": statements,
         "source": "ai",
         "index": 0,
@@ -127,7 +110,7 @@ def saved_round(state):
 def play(state):
     # The graph stops here until the player's answer arrives.
     answer = interrupt({"turn": state["turn"]})
-    return {"objected": answer["objected"], "explanation": answer["explanation"]}
+    return {key: answer[key] for key in ("objected", "agreed", "explanation")}
 
 
 def judge(state):
@@ -151,7 +134,7 @@ def score(state):
     )
     last = {"outcome": outcome, "player_points": player_points, "ai_points": ai_points,
             "verdict": state["verdict"],
-            "speech": reactions.speech(outcome, state["verdict"], statement)}
+            "speech": reactions.speech(outcome, state["verdict"], statement, state["agreed"])}
     if state["objected"]:
         last["statement"] = statement["text"]
         last["truth"] = statement["truth"]
@@ -164,9 +147,17 @@ def score(state):
             "truth": statement["truth"],
             "caught": outcome == "caught",
         }]
+    player_score = state["player_score"] + player_points
+    ai_score = state["ai_score"] + ai_points
+    left = len(state["statements"]) - state["index"] - 1
+    stock = _stocks.get(state["match_id"])
+    if stock and left == 1 and state["round_number"] < config.MAX_ROUNDS:
+        # Write the next round while the last statement plays, at the level it is likely to have.
+        stock.start(questions.NEXT_BATCH,
+                    game.next_difficulty(state["difficulty"], player_score, ai_score))
     return {
-        "player_score": state["player_score"] + player_points,
-        "ai_score": state["ai_score"] + ai_points,
+        "player_score": player_score,
+        "ai_score": ai_score,
         "last": last,
         "lies": lies,
         "index": state["index"] + 1,
@@ -182,6 +173,7 @@ def adapt(state):
 
 
 def finish(state):
+    _stocks.pop(state["match_id"], None)
     return {"result": game.winner(state["player_score"], state["ai_score"])}
 
 
@@ -193,20 +185,11 @@ def after_teacher(state):
     return "liar" if state["statements"] else "saved_round"
 
 
-def after_liar(state):
-    return "checker" if state["statements"] else "saved_round"
-
-
-def after_checker(state):
-    if state["checks"] == 0:
-        return "play"
-    if state["checks"] >= MAX_CHECKS:
-        return "saved_round"
-    return "liar" if state["statements"] else "teacher"
-
-
 def after_saved_round(state):
-    return "play" if state["statements"] else "finish"
+    if state["statements"]:
+        return "play"
+    # With nothing to play yet, wait so the player can try again.
+    return "finish" if state["round_number"] else "wait_for_round"
 
 
 def after_play(state):
@@ -227,15 +210,15 @@ def after_score(state):
 
 def build_graph():
     g = StateGraph(MatchState)
-    for node in (wait_for_round, teacher, liar, checker, saved_round, play, judge, score, adapt, finish):
+    for node in (wait_for_round, teacher, liar, saved_round, play,
+                 judge, score, adapt, finish):
         g.add_node(node.__name__, node)
     g.add_edge(START, "wait_for_round")
     g.add_conditional_edges("wait_for_round", after_wait, ["teacher", "saved_round"])
     g.add_conditional_edges("teacher", after_teacher, ["liar", "saved_round"])
-    g.add_conditional_edges("liar", after_liar, ["checker", "saved_round"])
-    g.add_conditional_edges("checker", after_checker,
-                            ["play", "teacher", "liar", "saved_round"])
-    g.add_conditional_edges("saved_round", after_saved_round, ["play", "finish"])
+    g.add_edge("liar", "play")
+    g.add_conditional_edges("saved_round", after_saved_round,
+                            ["play", "wait_for_round", "finish"])
     g.add_conditional_edges("play", after_play, ["judge", "score"])
     g.add_edge("judge", "score")
     g.add_conditional_edges("score", after_score, ["play", "adapt", "finish"])
@@ -249,6 +232,7 @@ GRAPH = build_graph()
 
 
 def _run(match_id, graph_input):
+    _last_move[match_id] = time.monotonic()
     config = {"configurable": {"thread_id": match_id}}
     with usage.for_match(match_id):
         for update in GRAPH.stream(graph_input, config, stream_mode="updates"):
@@ -269,10 +253,27 @@ def waiting_at(match_id):
     return following[0] if following else None
 
 
-def start_match(match_id, topic):
+def forget_old_matches():
+    """Clear matches nobody is playing, such as when the tab was closed. Return their ids."""
+    oldest = time.monotonic() - FORGET_AFTER
+    old = [match_id for match_id, moved in list(_last_move.items()) if moved < oldest]
+    for match_id in old:
+        _last_move.pop(match_id, None)
+        _stocks.pop(match_id, None)
+        GRAPH.checkpointer.delete_thread(match_id)
+        usage.forget(match_id)
+    return old
+
+
+def start_match(match_id, topic, subjects=()):
+    if config.ROUND_SOURCE == "ai":
+        # Start writing at once, before the browser even asks for the round.
+        _stocks[match_id] = questions.Stock(match_id, topic, list(subjects))
+        _stocks[match_id].begin(config.STATEMENTS_PER_ROUND, 1)
     return _run(match_id, {
-        "topic": topic, "difficulty": 1, "round_number": 0, "used_ids": [], "seen": [],
-        "turn": 0, "player_score": 0, "ai_score": 0, "last": {}, "lies": [], "verdict": "",
+        "match_id": match_id, "topic": topic, "difficulty": 1, "round_number": 0, "used_ids": [],
+        "seen": [], "turn": 0, "player_score": 0, "ai_score": 0, "last": {}, "lies": [],
+        "verdict": "",
     })
 
 
@@ -280,8 +281,9 @@ def next_round(match_id):
     return _run(match_id, Command(resume=True))
 
 
-def take_turn(match_id, objected, explanation=""):
-    return _run(match_id, Command(resume={"objected": objected, "explanation": explanation}))
+def take_turn(match_id, objected, explanation="", agreed=False):
+    return _run(match_id, Command(resume={
+        "objected": objected, "agreed": agreed and not objected, "explanation": explanation}))
 
 
 if __name__ == "__main__":

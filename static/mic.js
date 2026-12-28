@@ -3,6 +3,7 @@
 
 const TRIGGER_MS = 220;          // this much speech counts as an interruption
 const PREROLL_MS = 700;          // sound kept from before the interruption was noticed
+const PAUSE_MS = 400;            // a short gap, when a clear "yes" can be answered already
 const SILENCE_MS = 1500;         // stop recording after this much quiet
 const NO_SPEECH_MS = 7000;       // give up if the player says nothing
 const MAX_RECORDING_MS = 20000;  // Saaras accepts up to 30 seconds
@@ -27,10 +28,12 @@ const TAP = `registerProcessor("tap", class extends AudioWorkletProcessor {
 class Mic {
   // onInterrupt() is called when the player talks over the AI. Recording has already begun.
   // onSound(samples) gets each piece of a recording as it happens, ready to send live.
+  // onPause() is called at each short gap in a recording.
   // onDone(recording, seconds) is called at the end. recording is null if nothing was said.
-  constructor({ onInterrupt, onSound, onDone }) {
+  constructor({ onInterrupt, onSound, onPause, onDone }) {
     this.onInterrupt = onInterrupt;
     this.onSound = onSound;
+    this.onPause = onPause;
     this.onDone = onDone;
     this.mode = "off";
     this.strictness = 1;  // raised after each false alarm
@@ -118,7 +121,10 @@ class Mic {
 
     this.onSound(toPcm(shrink([block], this.rate)));
     this.recordedMs += ms;
+    const before = this.quietMs;
     this.quietMs = speaking ? 0 : this.quietMs + ms;
+    // Asked twice, as the last words can take a moment to arrive.
+    for (const gap of [PAUSE_MS, PAUSE_MS * 2]) if (before < gap && this.quietMs >= gap) this.onPause();
     this.heard ||= speaking;
     if (this.quietMs > (this.heard ? SILENCE_MS : NO_SPEECH_MS)
         || this.recordedMs > MAX_RECORDING_MS) this.finish();

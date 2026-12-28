@@ -1,46 +1,93 @@
 """Loads handwritten rounds, and saves AI rounds so they can be replayed for free."""
 
 import json
+import logging
 import random
+import threading
 import uuid
 from pathlib import Path
 
 import config
 from similar import is_repeat
 
+log = logging.getLogger("fibcatcher")
+
 ROUNDS = json.loads(Path(__file__).with_name("rounds.json").read_text(encoding="utf-8"))
 AI_ROUNDS_FILE = Path(__file__).with_name("ai_rounds.jsonl")  # one round per line
+CHECKS_FILE = Path(__file__).with_name("checks.jsonl")  # every checked question, good or bad
+BANK_FILE = Path(__file__).with_name("question_bank.jsonl")  # questions that passed the checker
+_lock = threading.Lock()
 
 
-CHECKS_FILE = Path(__file__).with_name("checks.jsonl")  # every checked round, good or bad
+def _read(path):
+    """Return the saved items, skipping damaged lines so they cannot stop a match."""
+    if not path.exists():
+        return []
+    with _lock:
+        lines = path.read_bytes().splitlines()
+    items = []
+    for number, line in enumerate(lines, 1):
+        try:
+            item = json.loads(line) if line.strip() else None
+        except ValueError:
+            log.warning("Skipped a damaged line: %s, line %d", path.name, number)
+            continue
+        if isinstance(item, dict):
+            items.append(item)
+    return items
+
+
+def _append(path, item):
+    line = json.dumps(item, ensure_ascii=False).encode() + b"\n"
+    with _lock, path.open("a+b") as file:
+        # If the last line was cut off, start a new one instead of adding to it.
+        if file.seek(0, 2):
+            file.seek(-1, 2)
+            if file.read(1) != b"\n":
+                line = b"\n" + line
+        file.write(line)
 
 
 def ai_rounds():
-    if not AI_ROUNDS_FILE.exists():
-        return []
-    return [json.loads(line) for line in AI_ROUNDS_FILE.read_text(encoding="utf-8").splitlines()]
+    return _read(AI_ROUNDS_FILE)
 
 
 def save_ai_round(topic, difficulty, statements):
     """Save a round that passed the checker, and return its id."""
     new = {"id": f"ai-round-{uuid.uuid4().hex[:8]}", "topic": topic,
-           "difficulty": difficulty, "checked": True, "statements": statements}
-    with AI_ROUNDS_FILE.open("a", encoding="utf-8") as file:
-        file.write(json.dumps(new, ensure_ascii=False) + "\n")
+           "difficulty": difficulty, "truths_checked": True, "statements": statements}
+    _append(AI_ROUNDS_FILE, new)
     return new["id"]
 
 
-def log_check(topic, difficulty, statements, verdicts):
-    """Keep every verdict, so we can measure how often the Teacher and Liar go wrong."""
-    line = {"topic": topic, "difficulty": difficulty, "statements": [
-        {**s, "verdict": verdict} for s, verdict in zip(statements, verdicts)]}
-    with CHECKS_FILE.open("a", encoding="utf-8") as file:
-        file.write(json.dumps(line, ensure_ascii=False) + "\n")
+def log_check(topic, difficulty, subject, question, verdicts):
+    """Keep every verdict, so we can measure how often the writer goes wrong."""
+    line = {"topic": topic, "difficulty": difficulty, "subject": subject, **question,
+            "truth_verdict": verdicts[0], "myth_verdict": verdicts[1]}
+    _append(CHECKS_FILE, line)
 
 
 def recent_facts(topic, limit=20):
-    """Facts from the latest AI rounds, so the Teacher does not repeat them."""
+    """Facts from the latest AI rounds, so new questions do not repeat them."""
     return [s["truth"] for r in ai_rounds() if r["topic"] == topic for s in r["statements"]][-limit:]
+
+
+def recent_subjects(topic, limit=15):
+    """Subjects from the latest AI rounds, so the next match covers other ones."""
+    return [s["subject"] for r in ai_rounds() if r["topic"] == topic
+            for s in r["statements"] if "subject" in s][-limit:]
+
+
+def bank(topic):
+    """Every saved question on a topic that has passed the checker."""
+    return [q for q in _read(BANK_FILE) if q["topic"] == topic]
+
+
+def save_question(topic, question):
+    """Add a checked question to the bank, unless it already has one much like it."""
+    if is_repeat(question["truth"], [q["truth"] for q in bank(topic)]):
+        return
+    _append(BANK_FILE, {"topic": topic, **question})
 
 
 def topics():
@@ -53,7 +100,8 @@ def pick_round(topic, difficulty, used_ids, seen=()):
     Rounds that repeat facts already `seen` in this match are the last choice.
     """
     pool = ROUNDS if config.ROUND_SOURCE == "handwritten" else (
-        ROUNDS + [r for r in ai_rounds() if r.get("checked")])
+        # Older rounds may hide a wrong truth behind a lie, so they are not played again.
+        ROUNDS + [r for r in ai_rounds() if r.get("truths_checked")])
     options = [r for r in pool if r["topic"] == topic and r["id"] not in used_ids]
     if not options:
         return None

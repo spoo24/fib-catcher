@@ -6,7 +6,7 @@ A voice game where an AI teacher slips lies into its lessons and you interrupt t
 
 ## How to play
 
-Pick a topic. A match has 2 rounds of 3 statements, and 1 or 2 statements in each round are lies. The AI reads them aloud. Talk over it when you spot one, or press Objection, and say why it is wrong, in English or mixed speech.
+Pick one of 5 topics, or type your own. A match has 2 rounds of 3 statements (set in `config.py`), and 1 or 2 statements in each round are lies. The AI reads them aloud. Talk over it when you spot one, or press Objection, and say why it is wrong, in English or mixed speech. If it sounds true, say so, or stay quiet and the lesson goes on.
 
 | What happens | You | AI |
 |---|---|---|
@@ -15,7 +15,7 @@ Pick a topic. A match has 2 rounds of 3 statements, and 1 or 2 statements in eac
 | A lie slips past | 0 | +10 |
 | You object to something true | 0 | +5 |
 
-The higher score after the last round wins, or the first to 50. Change the match length in `config.py`. The final screen corrects every lie.
+The higher score after the last round wins, or the first to 50. Change the match length in `config.py`, and the winning score follows it. The final screen corrects every lie.
 
 ## Run it
 
@@ -44,17 +44,13 @@ The game flow is a LangGraph graph that pauses at `play` until the player respon
 graph TD
     start([Start]) --> wait_for_round
     wait_for_round --> teacher
-    teacher --> liar
-    liar --> checker
-    checker -->|all correct| play
-    checker -->|wrong fact| teacher
-    checker -->|bad lie| liar
-    checker -->|rejected twice| saved_round
+    teacher -->|3 checked questions| liar
+    liar --> play
     wait_for_round -->|AI turned off| saved_round
-    teacher -->|failed| saved_round
-    liar -->|failed| saved_round
+    teacher -->|not enough| saved_round
     saved_round --> play
     saved_round -->|no rounds left| finish
+    saved_round -->|nothing to play yet| wait_for_round
     play -->|objected to a lie| judge
     play -->|anything else| score
     judge --> score
@@ -65,15 +61,31 @@ graph TD
     finish --> done([End])
 ```
 
+The questions come from a second graph in `questions.py`. Each question is a truth and a matching myth about one subject. Several run side by side in the background, and the round starts as soon as 3 are ready.
+
+```mermaid
+graph TD
+    start([Subject]) --> write
+    write --> check
+    check -->|truth is true, myth is false| bank([Ready to play, saved in the bank])
+    check -->|rejected, with feedback| write
+    check -->|rejected twice| dropped([Dropped])
+```
+
+To keep waiting short, round 1 uses unplayed questions from the bank when it has them, and round 2 is written during round 1. The bank also fills in when Sarvam is busy.
+
 | File | Job |
 |---|---|
 | `graph.py` | Game flow |
-| `config.py` | Settings: rounds, statements per round, winning score |
+| `config.py` | Settings: rounds, statements per round, where questions come from |
 | `game.py` | Scoring and win rules |
-| `writer.py` | Teacher and Liar prompts (Sarvam 105B) |
-| `checker.py` | DeepSeek labels each AI statement without seeing our labels |
+| `topics.py` | Topic cards, and the safety check for typed topics (Sarvam 105B) |
+| `questions.py` | Writes and checks questions in the background |
+| `writer.py` | Prompts for subjects, truths and myths (DeepSeek V4.1 Flash) |
+| `checker.py` | DeepSeek checks each sentence alone, without seeing our label |
 | `judge.py` | Sarvam Prism decides whether an explanation is right |
-| `evals/` | Scores the judge on hand-labelled explanations |
+| `question_bank.jsonl`, `fill_bank.py` | Checked questions, and the script that adds more |
+| `evals/` | Scores the judge and the topic check, and shows questions for any topic |
 | `reactions.py` | What the AI says after each turn |
 | `usage.py` | Records tokens, time and cost of every call in `usage.jsonl` |
 | `similar.py` | Spots repeated facts |

@@ -4,6 +4,7 @@ import asyncio
 import base64
 import hashlib
 import threading
+from collections import defaultdict
 from pathlib import Path
 
 from sarvamai import RealtimeAudioInput, RealtimeEnd, RealtimeSpeechEnd, RealtimeSpeechStart
@@ -17,14 +18,14 @@ STT_MODEL = "saaras:v4"
 
 # Clips are saved and reused, so each statement is paid for once.
 AUDIO_DIR = Path(__file__).parent / "audio"
-_speak_lock = threading.Lock()
+_speak_locks = defaultdict(threading.Lock)  # one per clip, so it is never made twice
 
 
 def speak(text):
     """Return the path of an mp3 of the text, creating it if it is not saved yet."""
     name = hashlib.sha256(f"{TTS_MODEL}|{SPEAKER}|{text}".encode()).hexdigest()[:24]
     path = AUDIO_DIR / f"{name}.mp3"
-    with _speak_lock:
+    with _speak_locks[name]:
         if not path.exists():
             with usage.measure("speak", TTS_MODEL) as call:
                 response = sarvam.get_client().text_to_speech.convert(

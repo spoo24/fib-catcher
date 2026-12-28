@@ -94,6 +94,12 @@ def listening(audio_seconds):
     return {"audio_seconds": billed, "cost": billed * LISTEN_PRICE}
 
 
+def forget(match_id):
+    """Free the memory. The calls stay in the log file."""
+    with _lock:
+        _calls.pop(match_id, None)
+
+
 def summary(match_id):
     """Totals for one match, and for each step in it."""
     with _lock:

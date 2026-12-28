@@ -26,6 +26,11 @@ class Live {
     else if (this.socket.readyState === WebSocket.OPEN) this.socket.send(item);
   }
 
+  // Says the player paused. The server answers now if they clearly agreed.
+  pause() {
+    this.send("pause");
+  }
+
   // Says the player has finished, and waits for the answer.
   async finish() {
     this.send("end");
