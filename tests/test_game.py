@@ -22,12 +22,39 @@ def long_match(monkeypatch):
     (True, True, False, ("caught", 10, 0)),
     (True, True, True, ("caught", 15, 0)),
     (True, False, False, ("missed", 0, 10)),
-    (False, True, False, ("wrong_objection", 0, 5)),
-    (False, True, True, ("wrong_objection", 0, 5)),
+    (False, True, False, ("wrong_objection", 0, 10)),
+    (False, True, True, ("wrong_objection", 0, 10)),
     (False, False, False, ("continue", 0, 0)),
 ])
 def test_score_turn(is_lie, objected, explained, expected):
     assert game.score_turn(is_lie, objected, explained) == expected
+
+
+def test_agreeing_with_a_true_statement_earns_points():
+    assert game.score_turn(False, False, agreed=True) == ("continue", game.AGREE_POINTS, 0)
+    assert game.score_turn(True, False, agreed=True) == ("missed", 0, game.MISSED_LIE_POINTS)
+
+
+def test_agreeing_with_everything_never_wins():
+    for lies in range(2, 5):  # in a match of 6 statements
+        assert (6 - lies) * game.AGREE_POINTS <= lies * game.MISSED_LIE_POINTS
+
+
+def test_objecting_to_everything_does_not_pay():
+    """Without listening, a player should lose far more matches than they win."""
+    wins = losses = 0
+    for _ in range(2000):
+        lies = game.count_lies(3) + game.count_lies(3)
+        player = lies * game.CATCH_POINTS
+        ai = (6 - lies) * game.WRONG_OBJECTION_POINTS
+        wins, losses = wins + (player > ai), losses + (player < ai)
+    assert losses > 5 * wins
+
+
+def test_most_rounds_have_one_lie():
+    counts = [game.count_lies(3) for _ in range(2000)]
+    assert set(counts) == {1, 2} and 0.65 < counts.count(1) / len(counts) < 0.85
+    assert {game.count_lies(1) for _ in range(50)} == {1}
 
 
 def test_winner_and_win_score(long_match):
@@ -40,7 +67,7 @@ def test_winner_and_win_score(long_match):
 
 
 @pytest.mark.parametrize("max_rounds, statements, expected", [
-    (2, 3, 50), (1, 3, 25), (4, 3, 95), (2, 5, 50), (2, 2, 25), (4, 1, 50), (1, 1, 10)])
+    (2, 3, 55), (1, 3, 30), (4, 3, 110), (2, 5, 70), (2, 2, 30), (4, 1, 50), (1, 1, 10)])
 def test_win_score_follows_the_match_length(monkeypatch, max_rounds, statements, expected):
     monkeypatch.setattr(config, "MAX_ROUNDS", max_rounds)
     monkeypatch.setattr(config, "STATEMENTS_PER_ROUND", statements)
@@ -143,8 +170,9 @@ def test_only_a_spoken_yes_is_answered(agreed):
         is_lie = state["statements"][state["index"]]["is_lie"]
         last = client.post(url, json={"turn": turn, "objected": False, "agreed": agreed}).json()["last"]
         assert bool(last["speech"]) == (is_lie or agreed)
-        # Agreeing changes what the AI says, not the points.
-        assert (last["player_points"], last["ai_points"]) == (0, 10 if is_lie else 0)
+        # Only saying it earns points. Silence does not.
+        assert (last["player_points"], last["ai_points"]) == (
+            5 if agreed and not is_lie else 0, 10 if is_lie else 0)
         truths += not is_lie
     assert truths
 
@@ -152,7 +180,7 @@ def test_only_a_spoken_yes_is_answered(agreed):
 def test_instructions_use_the_real_points(monkeypatch):
     monkeypatch.setattr(game, "WRONG_OBJECTION_POINTS", 7)
     setup = client.get("/api/setup").json()
-    assert setup["points"] == {"catch": 10, "explain": 5, "missed": 10, "wrong": 7}
+    assert setup["points"] == {"catch": 10, "explain": 5, "agree": 5, "missed": 10, "wrong": 7}
     assert setup["statements"] == config.STATEMENTS_PER_ROUND
 
 

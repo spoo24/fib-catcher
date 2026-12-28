@@ -137,6 +137,12 @@ def home():
                         headers={"Cache-Control": "no-cache"})
 
 
+@app.get("/style.css")
+def style():
+    return FileResponse(Path(__file__).parent / "static" / "style.css",
+                        media_type="text/css", headers={"Cache-Control": "no-cache"})
+
+
 @app.get("/{name}.js")
 def script(name: Literal["mic", "live"]):
     return FileResponse(Path(__file__).parent / "static" / f"{name}.js",
@@ -155,6 +161,7 @@ def setup():
         "statements": config.STATEMENTS_PER_ROUND,
         "win_score": game.win_score(),
         "points": {"catch": game.CATCH_POINTS, "explain": game.EXPLAIN_POINTS,
+                   "agree": game.AGREE_POINTS,
                    "missed": game.MISSED_LIE_POINTS, "wrong": game.WRONG_OBJECTION_POINTS},
         "voice_interrupt": config.VOICE_INTERRUPT,
     }

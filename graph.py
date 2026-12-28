@@ -75,9 +75,9 @@ def teacher(state):
 
 
 def liar(state):
-    """Tell the myth instead of the truth for 1 or 2 statements. Code picks, so labels are right."""
+    """Tell the myth instead of the truth for some statements. Code picks, so labels are right."""
     statements = state["statements"]
-    lies = random.randint(1, game.most_lies(len(statements)))
+    lies = game.count_lies(len(statements))
     chosen = random.sample(range(len(statements)), lies)
     statements = [{**s, "text": s["myth"], "is_lie": True} if i in chosen else s
                   for i, s in enumerate(statements)]
@@ -130,7 +130,7 @@ def judge(state):
 def score(state):
     statement = state["statements"][state["index"]]
     outcome, player_points, ai_points = game.score_turn(
-        statement["is_lie"], state["objected"], state["verdict"] == "correct"
+        statement["is_lie"], state["objected"], state["verdict"] == "correct", state["agreed"]
     )
     last = {"outcome": outcome, "player_points": player_points, "ai_points": ai_points,
             "verdict": state["verdict"],

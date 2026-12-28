@@ -7,7 +7,14 @@ const PAUSE_MS = 400;            // a short gap, when a clear "yes" can be answe
 const SILENCE_MS = 1500;         // stop recording after this much quiet
 const NO_SPEECH_MS = 7000;       // give up if the player says nothing
 const MAX_RECORDING_MS = 20000;  // Saaras accepts up to 30 seconds
-const WATCH_LEVEL = 0.02;        // loudness needed to interrupt (raise it if the AI interrupts itself)
+const WATCH_LEVEL = 0.011;       // loudness needed to interrupt (raise it if the AI interrupts itself)
+const ABOVE_NOISE = 2.6;         // how far a voice must stand out from the room
+const ABOVE_FOX = 2.0;           // and from what the speakers leak into the microphone
+const MOST_NEEDED = 0.07;        // never ask for more than this, however loud the speakers are
+const FALSE_ALARM = 1.2;         // how much stricter to be after a false alarm
+const STRICTEST = 1.7;
+const LEAST_LEAK = 0.05;         // keeps learning, in case the player swaps headphones for speakers
+const QUIET_FOX = 0.01;          // the AI is between words
 const RECORD_LEVEL = 0.01;       // loudness that counts as still speaking
 const RATE = 16000;              // sample rate sent to the server
 
@@ -30,11 +37,18 @@ class Mic {
   // onSound(samples) gets each piece of a recording as it happens, ready to send live.
   // onPause() is called at each short gap in a recording.
   // onDone(recording, seconds) is called at the end. recording is null if nothing was said.
-  constructor({ onInterrupt, onSound, onPause, onDone }) {
+  // foxLevel() returns how loud the AI's own voice is now, or 0 while it is quiet.
+  // onLevel(share) gets the loudness for the mic meter. 1 is just loud enough to interrupt, and
+  // null means the microphone was closed.
+  constructor({ onInterrupt, onSound, onPause, onDone, onLevel, foxLevel }) {
     this.onInterrupt = onInterrupt;
     this.onSound = onSound;
     this.onPause = onPause;
     this.onDone = onDone;
+    this.onLevel = onLevel;
+    this.foxLevel = foxLevel || (() => 0);
+    this.leak = 0.5;   // the share of the AI's voice that the microphone picks up. Starts high, so
+    this.lessons = 0;  // the AI does not interrupt itself before learnLeak() has found the real one.
     this.mode = "off";
     this.strictness = 1;  // raised after each false alarm, and lowered when someone is understood
     this.opening = null;
@@ -74,7 +88,7 @@ class Mic {
     this.stop();
     const opening = this.opening;
     this.opening = null;
-    opening?.then(() => this.release(), () => {});
+    opening?.then(() => { this.release(); this.onLevel?.(null); }, () => {});
   }
 
   stop() {
@@ -97,19 +111,23 @@ class Mic {
   }
 
   hear(block) {
+    const level = Math.sqrt(block.reduce((sum, x) => sum + x * x, 0) / block.length);
+    const fox = this.foxLevel();
+    const toInterrupt = Math.min(MOST_NEEDED, this.strictness
+      * Math.max(WATCH_LEVEL, this.noise * ABOVE_NOISE, fox * this.leak * ABOVE_FOX));
+    this.learnLeak(level, fox);
+    this.onLevel?.(level / toInterrupt);
     if (this.mode === "off") return;
     const ms = (block.length / this.rate) * 1000;
-    const level = Math.sqrt(block.reduce((sum, x) => sum + x * x, 0) / block.length);
-    const needed = this.mode === "watch" ? WATCH_LEVEL * this.strictness : RECORD_LEVEL;
-    const speaking = level > Math.max(needed, this.noise * 3);
+    const speaking = level > (this.mode === "watch" ? toInterrupt : Math.max(RECORD_LEVEL, this.noise * 3));
     // Follow the room's background noise, slowly while someone is speaking.
-    this.noise += (level - this.noise) * (speaking ? 0.002 : 0.05);
+    if (fox < QUIET_FOX) this.noise += (level - this.noise) * (speaking ? 0.002 : 0.05);
     this.blocks.push(block);
 
     if (this.mode === "watch") {
       while (this.blocks.length * ms > PREROLL_MS) this.blocks.shift();
       // Short bumps fade away instead of adding up to an interruption.
-      this.speechMs = speaking ? this.speechMs + ms : Math.max(0, this.speechMs - ms);
+      this.speechMs = speaking ? this.speechMs + ms : Math.max(0, this.speechMs - ms / 2);
       if (this.speechMs < TRIGGER_MS) return;
       const kept = this.blocks;
       this.record();
@@ -131,6 +149,17 @@ class Mic {
         || this.recordedMs > MAX_RECORDING_MS) this.finish();
   }
 
+  // Browsers remove most of the AI's voice from the microphone, but not all of it. What is left
+  // follows how loud the AI is, unlike the player's voice, so it can be told apart.
+  learnLeak(level, fox) {
+    if (fox < QUIET_FOX * 3 || this.mode === "record") return;
+    const share = Math.max(0, level - this.noise) / fox;
+    if (share > Math.max(this.leak, LEAST_LEAK) * 3) return;  // far too loud to be a leak, so it is the player
+    // Rises faster than it falls, so it settles near the loudest leaks. It learns quickly at first.
+    const speed = ++this.lessons < 30 ? 0.12 : 0.02;
+    this.leak += (share - this.leak) * (share > this.leak ? Math.max(0.1, speed) : speed);
+  }
+
   finish() {
     if (this.mode !== "record") return;
     const { blocks, heard } = this;
@@ -141,12 +170,13 @@ class Mic {
   }
 
   falseAlarm() {
-    this.strictness = Math.min(4, this.strictness * 1.4);
+    this.strictness = Math.min(STRICTEST, this.strictness * FALSE_ALARM);
+    this.leak = Math.min(1, Math.max(this.leak, LEAST_LEAK) * 1.5);  // the speakers may have been turned up
   }
 
   // The player was understood, so undo one false alarm.
   heardWell() {
-    this.strictness = Math.max(1, this.strictness / 1.4);
+    this.strictness = Math.max(1, this.strictness / FALSE_ALARM);
   }
 }
 
