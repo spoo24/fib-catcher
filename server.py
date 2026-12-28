@@ -1,6 +1,7 @@
 """Web server. Start with: python server.py"""
 
 import logging
+import os
 import random
 import threading
 import uuid
@@ -23,6 +24,7 @@ import config
 import game
 import graph
 import judge
+import limits
 import questions
 import reactions
 import rounds
@@ -121,6 +123,8 @@ def call_voice(match_id, function, *args):
             return function(*args)
     except sarvam.KeyMissing as error:
         raise HTTPException(503, "Voice is not set up on the server.") from error
+    except usage.BudgetSpent as error:
+        raise HTTPException(503, "The AI teacher has lost its voice for today.") from error
     except Exception as error:
         log.exception("Sarvam voice call failed")
         raise HTTPException(502, "The voice service did not respond.") from error
@@ -157,7 +161,10 @@ def setup():
 
 
 @app.post("/api/matches")
-def new_match(body: NewMatch):
+def new_match(body: NewMatch, request: Request):
+    refused = limits.refusal(request)
+    if refused:
+        raise HTTPException(429, refused)
     for old in graph.forget_old_matches():
         locks.pop(old, None)
     match_id = uuid.uuid4().hex
@@ -376,4 +383,5 @@ def kind_of_interruption(match_id, statement, text):
 
 
 if __name__ == "__main__":
-    uvicorn.run(app, host="127.0.0.1", port=8000)
+    uvicorn.run(app, host="0.0.0.0" if config.ONLINE else "127.0.0.1",
+                port=int(os.environ.get("PORT", 8000)))

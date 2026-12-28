@@ -36,6 +36,12 @@ Open http://127.0.0.1:8000.
 
 Run the tests with `python -m pytest`. They make no API calls.
 
+## Put it online
+
+`render.yaml` sets the game up on [Render](https://render.com)'s free plan. In Render, choose New, then Blueprint, pick this repository, and paste your `SARVAM_API_KEY` when asked.
+
+Every match spends the owner's Sarvam credit, so three limits apply online, all set in `config.py`: 10 matches a day per visitor, no new matches after ₹100 in a day, and no paid calls at all after ₹120. The free plan forgets these counts when it restarts, so keep only a small Sarvam balance too.
+
 ## How it works
 
 The game flow is a LangGraph graph that pauses at `play` until the player responds, and at `wait_for_round` while the next round is prepared.
@@ -88,9 +94,11 @@ To keep waiting short, round 1 uses unplayed questions from the bank when it has
 | `evals/` | Scores the judge and the topic check, and shows questions for any topic |
 | `reactions.py` | What the AI says after each turn |
 | `usage.py` | Records tokens, time and cost of every call in `usage.jsonl` |
+| `limits.py` | Limits matches per visitor and spending per day when online |
 | `similar.py` | Spots repeated facts |
 | `rounds.py`, `rounds.json` | Handwritten rounds and saved AI rounds |
 | `voice.py` | Sarvam voice: Bulbul v4 Flash speaks, Saaras v4 listens |
+| `lines/` | Voice clips of the fixed lines, shipped with the code |
 | `audio/` | Saved clips, so each statement is paid for once |
 | `static/mic.js` | Notices when the player talks over the AI, and records them |
 | `static/live.js` | Shows the player's words while they talk |

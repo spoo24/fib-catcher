@@ -18,12 +18,16 @@ STT_MODEL = "saaras:v4"
 
 # Clips are saved and reused, so each statement is paid for once.
 AUDIO_DIR = Path(__file__).parent / "audio"
+# The opening lines and catchphrases never change, so their clips come with the code.
+LINES_DIR = Path(__file__).parent / "lines"
 _speak_locks = defaultdict(threading.Lock)  # one per clip, so it is never made twice
 
 
 def speak(text):
     """Return the path of an mp3 of the text, creating it if it is not saved yet."""
     name = hashlib.sha256(f"{TTS_MODEL}|{SPEAKER}|{text}".encode()).hexdigest()[:24]
+    if (LINES_DIR / f"{name}.mp3").exists():
+        return LINES_DIR / f"{name}.mp3"
     path = AUDIO_DIR / f"{name}.mp3"
     with _speak_locks[name]:
         if not path.exists():

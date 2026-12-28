@@ -8,8 +8,10 @@ import time
 from collections import defaultdict
 from contextlib import contextmanager
 from contextvars import ContextVar
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+
+import config
 
 log = logging.getLogger("fibcatcher")
 
@@ -29,6 +31,22 @@ _match = ContextVar("match", default=None)
 _calls = defaultdict(list)  # match id -> its calls, kept until the server restarts
 _lock = threading.Lock()
 
+INDIA = timezone(timedelta(hours=5, minutes=30))  # the host's clock is not on Indian time
+_spent = {"day": None, "rupees": 0.0}
+
+
+class BudgetSpent(Exception):
+    """Today's hard stop was reached, so no more paid calls are made."""
+
+
+def today():
+    return datetime.now(INDIA).date()
+
+
+def spent_today():
+    """Rupees spent since midnight in India, or since the server started if that is later."""
+    return _spent["rupees"] if _spent["day"] == today() else 0.0
+
 
 @contextmanager
 def for_match(match_id):
@@ -43,6 +61,8 @@ def for_match(match_id):
 @contextmanager
 def measure(step, model):
     """Time one call. The caller adds tokens and cost to the yielded dict."""
+    if config.ONLINE and spent_today() >= config.HARD_STOP:
+        raise BudgetSpent(f"Rs {config.HARD_STOP} spent today")
     call = {"step": step, "model": model, "cost": 0.0}
     start = time.perf_counter()
     try:
@@ -57,8 +77,9 @@ def measure(step, model):
 
 def _save(call):
     match_id = _match.get()
-    line = {"time": datetime.now().isoformat(timespec="seconds"), "match": match_id, **call}
+    line = {"time": datetime.now(INDIA).replace(tzinfo=None).isoformat(timespec="seconds"), "match": match_id, **call}
     with _lock:
+        _spent.update(day=today(), rupees=spent_today() + call["cost"])
         if match_id:
             _calls[match_id].append(call)
         with USAGE_FILE.open("a", encoding="utf-8") as file:
