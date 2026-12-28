@@ -48,6 +48,10 @@ def _append(path, item):
         file.write(line)
 
 
+def _on_topic(items, topic):
+    return [item for item in items if item["topic"].casefold() == topic.casefold()]
+
+
 def ai_rounds():
     return _read(AI_ROUNDS_FILE)
 
@@ -69,18 +73,18 @@ def log_check(topic, difficulty, subject, question, verdicts):
 
 def recent_facts(topic, limit=20):
     """Facts from the latest AI rounds, so new questions do not repeat them."""
-    return [s["truth"] for r in ai_rounds() if r["topic"] == topic for s in r["statements"]][-limit:]
+    return [s["truth"] for r in _on_topic(ai_rounds(), topic) for s in r["statements"]][-limit:]
 
 
 def recent_subjects(topic, limit=15):
     """Subjects from the latest AI rounds, so the next match covers other ones."""
-    return [s["subject"] for r in ai_rounds() if r["topic"] == topic
+    return [s["subject"] for r in _on_topic(ai_rounds(), topic)
             for s in r["statements"] if "subject" in s][-limit:]
 
 
 def bank(topic):
     """Every saved question on a topic that has passed the checker."""
-    return [q for q in _read(BANK_FILE) if q["topic"] == topic]
+    return _on_topic(_read(BANK_FILE), topic)
 
 
 def save_question(topic, question):

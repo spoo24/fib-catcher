@@ -101,6 +101,18 @@ def test_only_a_clear_yes_is_answered_at_a_pause(match, saaras, monkeypatch, kin
             assert socket.receive_json()["agreed"] is True
 
 
+def test_bare_yes_waits_for_a_second_pause(match, saaras, monkeypatch):
+    monkeypatch.setattr(judge, "is_plain_yes", lambda heard: heard == "galat")
+    monkeypatch.setattr(judge, "interruption", lambda statement, heard: "agreement")
+    url = f"/api/matches/{match}/listen?turn=0&interrupted=true"
+    with client.websocket_connect(url) as socket:
+        socket.send_bytes(b"\0" * voice.LIVE_BYTES_PER_SECOND)
+        assert socket.receive_json() == {"partial": "galat"}
+        socket.send_text("pause")
+        socket.send_bytes(b"\0" * voice.LIVE_BYTES_PER_SECOND)  # "yes, but..."
+        assert socket.receive_json() == {"partial": "galat hai"}
+
+
 @pytest.mark.parametrize("turn, fail", [(0, True), (7, False)])
 def test_closes_without_an_answer_when_it_cannot_work(match, saaras, turn, fail):
     saaras.fail = fail

@@ -50,7 +50,18 @@ def test_bonus_only_for_a_correct_explanation(prism, choice, points):
 
 def test_unsure_judge_gives_no_bonus(prism):
     prism.probability = judge.MIN_PROBABILITY - 0.01
-    assert object_to(True, "my reason")["player_points"] == 10
+    last = object_to(True, "my reason")
+    assert (last["verdict"], last["player_points"]) == ("unsure", 10)
+    assert "didn't say why" not in last["speech"][0]  # they did
+
+
+@pytest.mark.parametrize("heard, plain", [
+    ("Yes.", True), ("Yeah, true!", True), ("haan sahi", True), ("हाँ।", True), ("ಹೌದು, ಸರಿ", True),
+    ("Right?", False), ("yes but no", False), ("no", False), ("", False)])
+def test_plain_yes_needs_no_model(prism, heard, plain):
+    prism.choice = "reaction"
+    assert (judge.interruption("A statement.", heard) == "agreement") == plain
+    assert len(prism.calls) == (0 if plain else 1)
 
 
 def test_player_keeps_catch_points_if_the_judge_fails(prism):

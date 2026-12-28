@@ -1,6 +1,7 @@
 import pytest
 
 import config
+import questions
 import rounds
 import topics
 import writer
@@ -27,6 +28,18 @@ def test_typed_topic_is_tidied_and_taught(llm):
     question = llm.prompts["question"][0]
     assert "Topic: Masala Chai" in question and "Subject: subject " in question
     assert (llm.models["topic"], llm.models["question"]) == ("sarvam-105b", writer.MODEL)
+
+
+def test_typed_topic_played_again_avoids_recent_subjects(llm):
+    rounds.save_ai_round("Karnataka", 1, [
+        {"text": "x", "truth": "x", "is_lie": False, "subject": "Mysore Pak, created for a feast"}])
+    llm.replies["topic"] += [{"concern": "none", "allowed": True, "name": "Karnataka"}]
+    llm.replies["subjects"] += [{"subjects": ["Mysore Pak, invented in the palace"]
+                                 + [f"place{i} thing{i}" for i in range(8)]}]
+    new_match("karnataka")
+    assert "Mysore Pak, created for a feast" in llm.prompts["subjects"][0]
+    first = llm.prompts["question"][:questions.FIRST_BATCH]
+    assert not any("Subject: Mysore Pak" in prompt for prompt in first)
 
 
 def test_refused_topic(llm):

@@ -17,6 +17,10 @@ CATCHPHRASES = {
         "You caught me, but your explanation is off.",
         "Right to object, but wrong reason!",
     ],
+    "unsure": [
+        "You caught me! Here is the full story.",
+        "Good catch! Let me put it properly.",
+    ],
     "off_topic": ["You caught the lie, but that doesn't explain it."],
     "unavailable": ["You caught me!"],
     "wrong_objection": [

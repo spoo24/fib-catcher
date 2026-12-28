@@ -183,7 +183,8 @@ def choose_topic(match_id, typed):
         # Look for subjects while the topic is checked. They are thrown away if it is refused.
         with usage.for_match(match_id), ThreadPoolExecutor(2) as pool:
             checking = pool.submit(copy_context().run, topics.check_topic, typed)
-            naming = pool.submit(copy_context().run, writer.name_subjects, typed)
+            naming = pool.submit(copy_context().run, writer.name_subjects, typed,
+                                 rounds.recent_subjects(typed))
         name = checking.result()
         subjects = naming.result() if name else []
     except Exception as error:
@@ -297,8 +298,8 @@ async def listen_live(socket: WebSocket, match_id: str, turn: int, interrupted: 
     """The same as the transcript, but it sends the words back while the player talks.
 
     The page sends raw audio, "pause" at each short silence, then "end". A pause after a clear
-    "yes, that's true" is answered at once, as waiting for more feels slow. If this fails, it closes without an answer, and the
-    page sends the whole recording to the transcript instead.
+    "yes, that's true" is answered at once, as waiting for more feels slow. If this fails, it
+    closes without an answer, and the page sends the whole recording to the transcript instead.
     """
     await socket.accept()
     try:
@@ -307,10 +308,10 @@ async def listen_live(socket: WebSocket, match_id: str, turn: int, interrupted: 
         await socket.close(1008)
         return
 
-    heard, answered = "", False
+    heard, asked, answered = "", "", False
 
     async def chunks():
-        nonlocal answered
+        nonlocal asked, answered
         size = 0
         while size < MAX_LIVE_BYTES:
             message = await socket.receive()
@@ -319,6 +320,10 @@ async def listen_live(socket: WebSocket, match_id: str, turn: int, interrupted: 
             if message.get("text") == "end":
                 return
             if message.get("text") == "pause" and interrupted and heard:
+                # After a bare "yes", wait one more pause in case it is "yes, but...".
+                first, asked = heard != asked, heard
+                if first and judge.is_plain_yes(heard):
+                    continue
                 answer = await understood(match_id, state, heard, interrupted)
                 if answer["agreed"]:
                     answered = True

@@ -36,7 +36,7 @@ class Mic {
     this.onPause = onPause;
     this.onDone = onDone;
     this.mode = "off";
-    this.strictness = 1;  // raised after each false alarm
+    this.strictness = 1;  // raised after each false alarm, and lowered when someone is understood
     this.opening = null;
     this.blocks = [];
   }
@@ -62,6 +62,7 @@ class Mic {
     tap.connect(context.destination);  // silent, but the browser only runs connected nodes
     this.rate = context.sampleRate;
     this.noise = 0.003;
+    this.strictness = 1;
     this.release = () => {
       tap.port.onmessage = null;
       stream.getTracks().forEach((track) => track.stop());
@@ -141,6 +142,11 @@ class Mic {
 
   falseAlarm() {
     this.strictness = Math.min(4, this.strictness * 1.4);
+  }
+
+  // The player was understood, so undo one false alarm.
+  heardWell() {
+    this.strictness = Math.max(1, this.strictness / 1.4);
   }
 }
 

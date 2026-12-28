@@ -104,7 +104,9 @@ class Stock:
         self.match_id, self.topic = match_id, topic
         # Subjects from recent matches go last, so playing again gives new questions.
         recent = rounds.recent_subjects(topic)
-        self.subjects = sorted(random.sample(subjects, len(subjects)), key=recent.__contains__)
+        self.subjects = sorted(
+            random.sample(subjects, len(subjects)),
+            key=lambda subject: any(same_subject(subject, old, topic) for old in recent))
         self.ready = []
         self.truths = []   # every truth in this match, so none is repeated
         self.covered = []  # and every subject, as two wordings of one fact can look different
@@ -156,7 +158,8 @@ class Stock:
     def _work(self, subject, difficulty):
         question = None
         try:
-            avoid = [truth for other, truth in self.known if other == subject]
+            avoid = [truth for other, truth in self.known
+                     if same_subject(other, subject, self.topic)]
             with usage.for_match(self.match_id):
                 question = make_question(self.topic, subject, difficulty, avoid)
         except Exception as error:

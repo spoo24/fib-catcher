@@ -14,6 +14,7 @@
            border-radius: 8px; background: #fff; color: inherit; cursor: pointer; }
   button:disabled { opacity: .5; cursor: default; }
   button:focus-visible, textarea:focus-visible { outline: 3px solid #2f6fdb; outline-offset: 2px; }
+  .quiet { padding: 6px 12px; border-color: #a9adb5; font-size: 16px; font-weight: 400; }
   .danger { background: #c22f2f; border-color: #c22f2f; color: #fff; }
   .row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px; }
   .scores { display: flex; justify-content: space-between; font-size: 22px; font-weight: 700; }
@@ -41,8 +42,10 @@
   @media (prefers-reduced-motion: reduce) { .card, .card.chosen { transition: none; animation: none; } }
   details { margin-top: 32px; }
   summary { cursor: pointer; color: #5c6069; }
-  #statement span { opacity: 0; transition: opacity .15s; }
-  #statement span.shown { opacity: 1; }
+  .words span { opacity: 0; transition: opacity .15s; }
+  .words span.shown { opacity: 1; }
+  #reply { font-size: 22px; line-height: 1.4; margin: 12px 0; }
+  #reply:not(:empty)::before { content: "AI: "; font-weight: 700; }
   #said { font-size: 20px; min-height: 30px; margin: 0; }
   #said:not(:empty)::before { content: "You: "; font-weight: 700; }
   table { border-collapse: collapse; width: 100%; margin-bottom: 8px; }
@@ -81,8 +84,9 @@
   <section id="game" hidden>
     <div class="scores"><span id="player"></span><span id="ai"></span></div>
     <p id="progress" class="muted"></p>
-    <p id="statement"></p>
+    <p id="statement" class="words"></p>
     <p id="said"></p>
+    <p id="reply" class="words"></p>
     <p id="status" class="muted" aria-live="polite"></p>
     <div id="choices" class="row">
       <button id="object" class="danger">Objection!</button>
@@ -125,6 +129,7 @@
     </details>
   </section>
 
+  <p id="leave-row" hidden><button id="leave" class="quiet">Leave match</button></p>
   <p id="voice-row" class="muted">
     <label><input type="checkbox" id="voice"> Interrupt by talking (works best with headphones)</label>
     <span id="voice-note" role="status"></span>
@@ -146,7 +151,9 @@ let clip = 0;         // changes whenever speech or recording should stop
 let timer = null;
 let byVoice = false;  // the player interrupted by talking, not with the button
 let live = null;       // sends the player's voice while they talk
-let words = [];       // the statement's words, shown as the AI says them
+let words = [];       // words still to be shown as the AI says them
+let frame = 0;        // the running followVoice loop
+let visit = 0;        // changes when the player leaves a match, so late answers are ignored
 let upcoming = null;  // the next round, requested while the AI reacts
 
 async function api(path, body) {
@@ -155,10 +162,15 @@ async function api(path, body) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   };
-  const response = await fetch(path, options);
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.detail || "Something went wrong.");
-  return data;
+  let response, data;
+  try {
+    response = await fetch(path, options);
+    data = await response.json();
+  } catch {
+    throw new Error("The game server did not answer properly. Please try again.");
+  }
+  if (response.ok) return data;
+  throw new Error(typeof data.detail === "string" ? data.detail : "Something went wrong.");
 }
 
 // Disables every button while a request runs, and shows any error.
@@ -178,6 +190,7 @@ async function run(task) {
 function show(section) {
   for (const id of ["start", "game", "end"]) $(id).hidden = id !== section;
   $("voice-row").hidden = section === "end";
+  $("leave-row").hidden = section !== "game";
 }
 
 // Shows one set of controls under the statement.
@@ -255,9 +268,10 @@ async function resumeStatement() {
   audio.play().catch(() => {});
 }
 
-// Lays out the statement with every word hidden, and works out when each one is said.
+// Lays out a statement or reply with every word hidden, and works out when each one is said.
 // Bulbul gives no timings, so longer words and pauses at punctuation get more time.
-function setWords(text) {
+function setWords(id, text) {
+  cancelAnimationFrame(frame);  // it may still be following the last clip
   let total = 0;
   words = text.split(" ").map((word) => {
     const span = document.createElement("span");
@@ -267,7 +281,7 @@ function setWords(text) {
     return { span, start };
   });
   words.forEach((word) => (word.start /= total));
-  $("statement").replaceChildren(...words.flatMap(({ span }) => [span, " "]));
+  $(id).replaceChildren(...words.flatMap(({ span }) => [span, " "]));
 }
 
 function showWords(upTo = 1) {
@@ -281,7 +295,7 @@ function showWords(upTo = 1) {
 function followVoice() {
   if (!words.length) return;
   if (audio.duration) showWords((audio.currentTime + 0.1) / audio.duration);
-  requestAnimationFrame(followVoice);
+  frame = requestAnimationFrame(followVoice);
 }
 
 // The AI says its catchphrase and correction, then the lesson moves on by itself.
@@ -289,10 +303,16 @@ async function react(lines) {
   const id = clip;
   for (let part = 0; part < lines.length; part++) {
     try {
-      await playClip(`${matchUrl("reaction")}&part=${part}`, id);
+      await playClip(`${matchUrl("reaction")}&part=${part}`, id, () => {
+        setWords("reply", lines[part]);
+        followVoice();
+      });
+      if (id === clip) showWords();
     } catch {
-      // Without voice, show the line instead so the player still learns the answer.
-      if (id === clip) $("status").textContent = lines[part];
+      if (id !== clip) return;
+      // Without voice, show the whole line so the player still learns the answer.
+      setWords("reply", lines[part]);
+      showWords();
       await new Promise((resolve) => setTimeout(resolve, READ_MS));
     }
     if (id !== clip) return;
@@ -334,7 +354,9 @@ async function useVoice() {
   }
   try {
     await mic.open();
-    if (!$("choices").hidden && mic.mode === "off") mic.watch();
+    // Only while a statement is on. Before that there is no match to object to.
+    const playing = !$("game").hidden && !$("choices").hidden;
+    if (playing && mic.mode === "off") mic.watch();
   } catch {
     $("voice").checked = false;
     $("voice-note").textContent = "No microphone available, so use the button.";
@@ -381,6 +403,7 @@ function finishObjection(recording, seconds) {
       if (response?.ok) heard = await response.json();
     } catch { /* handled below */ }
     $("said").textContent = heard.text;
+    if (heard.objection || heard.agreed) mic.heardWell();
     if (byVoice && heard.agreed) {
       await playTurn(false, "", true);
     } else if (byVoice && !heard.objection) {
@@ -419,10 +442,14 @@ function requestRound() {
 
 // Moves to the next statement, waiting for a new round if one is needed.
 async function advance() {
+  const current = visit;
   $("said").textContent = "";
+  $("reply").textContent = "";
   if (match.over) {
     // Ask again, so the cost includes the last reaction.
-    try { match = await api(`/api/matches/${match.match_id}`); } catch { /* keep what we have */ }
+    const final = await api(`/api/matches/${match.match_id}`).catch(() => match);
+    if (current !== visit) return;
+    match = final;
     return renderEnd(match);
   }
   if (match.needs_round) {
@@ -432,15 +459,19 @@ async function advance() {
     $("status").textContent = match.round ? "The AI is preparing the next round..." : "The AI is finding its notes...";
     try {
       upcoming ??= requestRound();
-      match = await upcoming;
+      const view = await upcoming;
+      if (current !== visit) return;
+      match = view;
     } catch (error) {
+      if (current !== visit) return;
       $("status").textContent = `${error.message} `;
       panel("held");
       return;
     } finally {
-      upcoming = null;
+      if (current === visit) upcoming = null;
     }
     await intro;
+    if (current !== visit) return;
     if (match.over) return renderEnd(match);
   }
   present();
@@ -451,7 +482,7 @@ function present() {
     `${match.topic}. Round ${match.round} of ${match.max_rounds}, statement ${match.statement_number} of ${match.statement_count}` +
     ({ ai: ", written by AI" }[match.source] || "");
   $("said").textContent = "";
-  setWords(match.statement);
+  setWords("statement", match.statement);
   panel("choices");
   speak();
 }
@@ -548,6 +579,15 @@ $("resume").onclick = advance;
 document.querySelectorAll(".cancel").forEach((b) => (b.onclick = present));
 $("next").onclick = () => sendTurn(false, "", true);
 $("explain").onsubmit = (event) => { event.preventDefault(); sendTurn(true, $("why").value.trim()); };
+$("leave").onclick = () => {
+  visit++;
+  stopAll();
+  introAudio.pause();
+  mic.close();
+  upcoming = null;
+  $("error").textContent = "";
+  show("start");
+};
 $("again").onclick = () => show("start");
 $("own").onsubmit = (event) => {
   event.preventDefault();

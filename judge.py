@@ -4,6 +4,8 @@ Prism does not write text. It returns a probability for each verdict below, so
 nothing the player says can change the format of the answer.
 """
 
+import re
+
 import sarvam
 import usage
 
@@ -65,8 +67,21 @@ def _decide(step, state, instructions, options):
     return answer.choice, probability
 
 
+# Said alone, these are answers. Prism cannot always tell, as they say so little.
+PLAIN_YES = set("yes yeah yep yup true correct right agreed haan sahi sach haudu sari nija "
+                "हाँ हां सही सच ಹೌದು ಸರಿ ನಿಜ".split())
+
+
+def is_plain_yes(heard):
+    """True for a bare "yes", or a few such words together, in any of the game's languages."""
+    words = re.sub(r"[.,!?\u0964]", " ", heard.lower()).split()
+    return 0 < len(words) <= 3 and "?" not in heard and PLAIN_YES.issuperset(words)
+
+
 def interruption(statement, heard):
     """Return one of the INTERRUPTION_KINDS."""
+    if is_plain_yes(heard):
+        return "agreement"
     kind, probability = _decide("interrupt", {"statement": statement, "heard": heard},
                                 INTERRUPTION_INSTRUCTIONS, INTERRUPTION_KINDS)
     if kind == "agreement" and probability < MIN_AGREEMENT:
@@ -75,10 +90,10 @@ def interruption(statement, heard):
 
 
 def judge_explanation(false_statement, true_fact, player_said):
-    """Return one of the VERDICTS."""
+    """Return one of the VERDICTS, or "unsure" if it is probably correct but not surely."""
     state = {
         "false_statement": false_statement, "true_fact": true_fact, "player_said": player_said}
     verdict, probability = _decide("judge", state, INSTRUCTIONS, VERDICTS)
     if verdict == "correct" and probability < MIN_PROBABILITY:
-        return "vague"
+        return "unsure"
     return verdict
