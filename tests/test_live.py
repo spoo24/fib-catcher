@@ -72,16 +72,33 @@ def test_words_arrive_while_talking(match, saaras):
         socket.send_bytes(second)
         assert socket.receive_json() == {"partial": "galat hai"}
         socket.send_text("end")
-        assert socket.receive_json() == {"text": "गलत है", "objection": True}
+        assert socket.receive_json() == {"text": "गलत है", "objection": True,
+                                         "agreed": False, "noise": False}
     assert usage.summary(match)["cost"] == pytest.approx(2 * usage.LISTEN_PRICE)
 
 
 def test_live_interruption_is_checked(match, saaras, monkeypatch):
-    monkeypatch.setattr(judge, "is_objection", lambda statement, heard: False)
+    monkeypatch.setattr(judge, "interruption", lambda statement, heard: "agreement")
     url = f"/api/matches/{match}/listen?turn=0&interrupted=true"
     with client.websocket_connect(url) as socket:
         socket.send_text("end")
-        assert socket.receive_json()["objection"] is False
+        heard = socket.receive_json()
+        assert (heard["objection"], heard["agreed"]) == (False, True)
+
+
+@pytest.mark.parametrize("kind", ["agreement", "objection"])
+def test_only_a_clear_yes_is_answered_at_a_pause(match, saaras, monkeypatch, kind):
+    monkeypatch.setattr(judge, "interruption", lambda statement, heard: kind)
+    url = f"/api/matches/{match}/listen?turn=0&interrupted=true"
+    with client.websocket_connect(url) as socket:
+        socket.send_bytes(b"\0" * voice.LIVE_BYTES_PER_SECOND)
+        assert socket.receive_json() == {"partial": "galat"}
+        socket.send_text("pause")
+        if kind == "objection":  # the reason may still be coming
+            socket.send_bytes(b"\0" * voice.LIVE_BYTES_PER_SECOND)
+            assert socket.receive_json() == {"partial": "galat hai"}
+        else:
+            assert socket.receive_json()["agreed"] is True
 
 
 @pytest.mark.parametrize("turn, fail", [(0, True), (7, False)])

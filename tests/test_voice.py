@@ -4,8 +4,11 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 
+import graph
 import judge
+import reactions
 import sarvam as sarvam_module
+import server
 import usage
 from server import app
 
@@ -52,22 +55,25 @@ def test_clip_is_paid_for_once(match, sarvam):
 def test_transcript(match, sarvam):
     response = client.post(f"{match}/transcript?turn=0&seconds=5.2", content=b"sound",
                            headers={"Content-Type": "audio/webm;codecs=opus"})
-    assert response.json() == {"text": "RAG retrain nahi karta", "objection": True}
+    assert response.json() == {"text": "RAG retrain nahi karta", "objection": True, "agreed": False,
+                               "noise": False}
     assert sarvam[0]["file"] == ("objection.webm", b"sound", "audio/webm")
     total = usage.summary(match.split("/")[-1])
     assert total["cost"] == pytest.approx(6 * 0.49 / 60)  # billed per second, rounded up
 
 
-@pytest.mark.parametrize("answer, objection", [
-    (lambda statement, heard: True, True),
-    (lambda statement, heard: False, False),
-    (lambda statement, heard: 1 / 0, False),  # if the check fails, the lesson carries on
+@pytest.mark.parametrize("answer, objection, agreed", [
+    (lambda statement, heard: "objection", True, False),
+    (lambda statement, heard: "agreement", False, True),
+    (lambda statement, heard: "reaction", False, False),
+    (lambda statement, heard: 1 / 0, False, False),  # if the check fails, the lesson carries on
 ])
-def test_talking_over_the_ai_is_checked(match, sarvam, monkeypatch, answer, objection):
-    monkeypatch.setattr(judge, "is_objection", answer)
+def test_talking_over_the_ai_is_checked(match, sarvam, monkeypatch, answer, objection, agreed):
+    monkeypatch.setattr(judge, "interruption", answer)
     response = client.post(f"{match}/transcript?turn=0&interrupted=true", content=b"sound",
                            headers={"Content-Type": "audio/wav"})
-    assert response.json()["objection"] is objection
+    heard = response.json()
+    assert (heard["objection"], heard["agreed"]) == (objection, agreed)
 
 
 def test_wrong_turn_or_match_costs_nothing(match, sarvam):
@@ -94,3 +100,19 @@ def test_missing_key_is_a_clear_error(match, monkeypatch):
         raise sarvam_module.KeyMissing("no key")
     monkeypatch.setattr(sarvam_module, "get_client", missing)
     assert client.get(f"{match}/audio?turn=0").status_code == 503
+
+
+def test_opening_line(sarvam):
+    response = client.get("/api/intro")
+    assert response.status_code == 200 and response.content == b"mp3 data"
+    assert sarvam[0]["text"] in reactions.INTROS
+
+
+def test_every_clip_of_a_round_is_prepared_early(monkeypatch):
+    prepared = []
+    monkeypatch.setattr(server, "prepare_clip", lambda match_id, text: prepared.append(text))
+    view = client.post("/api/matches", json={"topic": "AI and Tech"}).json()
+    view = client.post(f"/api/matches/{view['match_id']}/rounds").json()
+    assert prepared[0] == view["statement"] and len(prepared) > view["statement_count"]
+    state = graph.get_state(view["match_id"])
+    assert {s["truth"] for s in state["statements"] if s["is_lie"]} <= set(prepared)

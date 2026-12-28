@@ -26,3 +26,10 @@ def test_nothing_is_said_when_the_lesson_continues():
 
 def test_handwritten_statement_without_an_explanation():
     assert len(reactions.speech("wrong_objection", "", {"text": "x", "truth": "x"})) == 1
+
+
+def test_agreeing_gets_an_answer():
+    truth = {"text": "x", "truth": "x"}
+    assert reactions.speech("continue", "", truth, agreed=True)[0] in reactions.CATCHPHRASES["agreed"]
+    fooled = reactions.speech("missed", "", LIE, agreed=True)
+    assert fooled[0] in reactions.CATCHPHRASES["fooled"] and fooled[1] == "The truth."

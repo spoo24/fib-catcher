@@ -15,7 +15,7 @@ def long_match(monkeypatch):
     """Use every handwritten round in full, whatever config.py says."""
     monkeypatch.setattr(config, "MAX_ROUNDS", 8)
     monkeypatch.setattr(config, "STATEMENTS_PER_ROUND", 5)
-    monkeypatch.setattr(config, "WIN_SCORE", 50)
+    monkeypatch.setattr(game, "win_score", lambda: 50)
 
 
 @pytest.mark.parametrize("is_lie, objected, explained, expected", [
@@ -37,6 +37,15 @@ def test_winner_and_win_score(long_match):
     assert not game.reached_win_score(45, 45)
     assert game.reached_win_score(50, 0)
     assert game.reached_win_score(0, 50)
+
+
+@pytest.mark.parametrize("max_rounds, statements, expected", [
+    (2, 3, 50), (1, 3, 25), (4, 3, 95), (2, 5, 50), (2, 2, 25), (4, 1, 50), (1, 1, 10)])
+def test_win_score_follows_the_match_length(monkeypatch, max_rounds, statements, expected):
+    monkeypatch.setattr(config, "MAX_ROUNDS", max_rounds)
+    monkeypatch.setattr(config, "STATEMENTS_PER_ROUND", statements)
+    assert game.win_score() == expected
+    assert client.get("/api/setup").json()["win_score"] == expected
 
 
 def test_difficulty_follows_the_score():
@@ -95,7 +104,7 @@ def test_silent_player_loses(topic, long_match):
 def test_match_length_follows_config(monkeypatch, max_rounds, count):
     monkeypatch.setattr(config, "MAX_ROUNDS", max_rounds)
     monkeypatch.setattr(config, "STATEMENTS_PER_ROUND", count)
-    monkeypatch.setattr(config, "WIN_SCORE", 1000)
+    monkeypatch.setattr(game, "win_score", lambda: 1000)
     view = play_match("Everyday Science", lambda is_lie: is_lie)
     assert (view["round"], view["turn"]) == (max_rounds, max_rounds * count)
     assert view["result"] == "player"
@@ -122,6 +131,29 @@ def test_browser_is_not_told_the_answer():
     view = start("AI and Tech")
     assert "is_lie" not in str(view)
     assert "statements" not in view and "lies" not in view
+
+
+@pytest.mark.parametrize("agreed", [True, False])
+def test_only_a_spoken_yes_is_answered(agreed):
+    view = start("AI and Tech")
+    url = f"/api/matches/{view['match_id']}/turns"
+    truths = 0
+    for turn in range(view["statement_count"]):
+        state = graph.get_state(view["match_id"])
+        is_lie = state["statements"][state["index"]]["is_lie"]
+        last = client.post(url, json={"turn": turn, "objected": False, "agreed": agreed}).json()["last"]
+        assert bool(last["speech"]) == (is_lie or agreed)
+        # Agreeing changes what the AI says, not the points.
+        assert (last["player_points"], last["ai_points"]) == (0, 10 if is_lie else 0)
+        truths += not is_lie
+    assert truths
+
+
+def test_instructions_use_the_real_points(monkeypatch):
+    monkeypatch.setattr(game, "WRONG_OBJECTION_POINTS", 7)
+    setup = client.get("/api/setup").json()
+    assert setup["points"] == {"catch": 10, "explain": 5, "missed": 10, "wrong": 7}
+    assert setup["statements"] == config.STATEMENTS_PER_ROUND
 
 
 def test_bad_requests():
