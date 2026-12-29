@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mark the statements</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-content: center; padding: 20px; box-sizing: border-box;
+         background: #1e173f; color: #fff; font: 18px/1.5 system-ui, sans-serif; }
+  main { width: min(680px, calc(100vw - 40px)); }
+  progress { width: 100%; accent-color: #ff9b4a; }
+  .card { background: #fff9ea; color: #241a45; border-radius: 16px; padding: 24px; margin: 16px 0; }
+  #text { font-size: 25px; line-height: 1.4; margin: 6px 0 18px; min-height: 105px; }
+  .card a { color: #4a35a0; }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; }
+  button { flex: 1; min-width: 120px; padding: 14px; border: 3px solid transparent; border-radius: 12px;
+           font: 600 18px system-ui, sans-serif; color: #fff; cursor: pointer; }
+  [data-mark=true] { background: #0f766a; } [data-mark=false] { background: #b3323f; } [data-mark=unsure] { background: #55508a; }
+  button.on { border-color: #ffc93c; } button:disabled { opacity: .4; cursor: default; }
+  .plain { flex: none; background: none; border: 2px solid #8f88bd; padding: 8px; font-size: 16px; }
+  .muted { color: #cfc9ef; font-size: 16px; } #error { color: #ffb3b3; }
+</style>
+<main>
+  <div id="count"></div>
+  <progress id="bar" value="0" max="50" aria-label="Statements marked"></progress>
+  <div class="card">
+    <small id="topic"></small>
+    <p id="text"></p>
+    <a id="look" target="_blank" rel="noreferrer">Look it up</a>
+  </div>
+  <div class="row">
+    <button data-mark="true">True (T)</button>
+    <button data-mark="false">False (F)</button>
+    <button data-mark="unsure">Not sure (N)</button>
+  </div>
+  <p class="muted">Not sure means sources disagree, or the wording is unclear. Please don't ask an AI.</p>
+  <div class="row"><button class="plain" id="back">Back</button><button class="plain" id="next">Next</button></div>
+  <p id="error" role="alert"></p>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const marks = [...document.querySelectorAll("[data-mark]")];
+let facts = [], now = 0, busy = false;
+
+function show() {
+  const fact = facts[now], done = facts.filter(f => f.human).length;
+  $("count").textContent = done === facts.length
+    ? `All ${done} are marked. Thank you! You can close this page.`
+    : `Statement ${now + 1} of ${facts.length}. ${done} marked.`;
+  $("bar").max = facts.length;
+  $("bar").value = done;
+  $("topic").textContent = fact.topic;
+  $("text").textContent = fact.text;
+  // udm=14 is Google's plain results, without the AI answer.
+  $("look").href = "https://www.google.com/search?udm=14&q=" + encodeURIComponent(fact.text);
+  marks.forEach(b => b.classList.toggle("on", b.dataset.mark === fact.human));
+  $("back").disabled = now === 0;
+  $("next").disabled = now === facts.length - 1;
+}
+
+async function mark(human) {
+  if (busy) return;
+  busy = true;
+  $("error").textContent = "";
+  try {
+    const reply = await fetch("/mark", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ number: now, human }) });
+    if (!reply.ok) throw new Error(reply.status);
+    facts[now].human = human;
+    if (now < facts.length - 1) now++;
+    show();
+  } catch {
+    $("error").textContent = "That was not saved. Is the marking program still running?";
+  }
+  busy = false;
+}
+
+const go = step => { now = Math.min(Math.max(now + step, 0), facts.length - 1); show(); };
+marks.forEach(b => b.onclick = () => mark(b.dataset.mark));
+$("back").onclick = () => go(-1);
+$("next").onclick = () => go(1);
+document.onkeydown = e => {
+  if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || !facts.length) return;
+  const human = { t: "true", f: "false", n: "unsure" }[e.key.toLowerCase()];
+  if (human) mark(human);
+};
+fetch("/facts").then(r => r.json()).then(found => {
+  facts = found;
+  now = Math.max(facts.findIndex(f => !f.human), 0);
+  show();
+});
+</script>
+</html>

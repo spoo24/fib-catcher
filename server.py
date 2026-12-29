@@ -30,6 +30,7 @@ import reactions
 import rounds
 import sarvam
 import topics
+import tracing
 import usage
 import voice
 import writer
@@ -124,7 +125,7 @@ def call_voice(match_id, function, *args):
     except sarvam.KeyMissing as error:
         raise HTTPException(503, "Voice is not set up on the server.") from error
     except usage.BudgetSpent as error:
-        raise HTTPException(503, "The AI teacher has lost its voice for today.") from error
+        raise HTTPException(503, "Professor Fib has lost his voice for today.") from error
     except Exception as error:
         log.exception("Sarvam voice call failed")
         raise HTTPException(502, "The voice service did not respond.") from error
@@ -164,6 +165,7 @@ def setup():
                    "agree": game.AGREE_POINTS,
                    "missed": game.MISSED_LIE_POINTS, "wrong": game.WRONG_OBJECTION_POINTS},
         "voice_interrupt": config.VOICE_INTERRUPT,
+        "recorded": tracing.ON,  # the page tells players that a record is kept
     }
 
 

@@ -22,9 +22,9 @@ MATCHES_PER_VISITOR = 5  # people on the same Wi-Fi count as one visitor
 # Hosts such as Render set PORT. Without it, only this computer can open the game.
 ONLINE = "PORT" in os.environ
 
-# Show "Behind the scenes" (AI calls and cost) on the final screen.
+# Show "Behind the scenes" (AI calls and cost) on the final screen. Players do not need it.
 # Costs are always recorded in the terminal and usage.jsonl.
-SHOW_USAGE = True
+SHOW_USAGE = False
 
 # Start with "Interrupt by talking" switched on. Players can switch it off on the page.
 VOICE_INTERRUPT = True

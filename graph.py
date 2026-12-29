@@ -233,7 +233,7 @@ GRAPH = build_graph()
 
 def _run(match_id, graph_input):
     _last_move[match_id] = time.monotonic()
-    config = {"configurable": {"thread_id": match_id}}
+    config = {"configurable": {"thread_id": match_id}, "run_name": "match"}
     with usage.for_match(match_id):
         for update in GRAPH.stream(graph_input, config, stream_mode="updates"):
             for node in update:

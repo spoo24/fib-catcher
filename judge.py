@@ -49,7 +49,7 @@ INTERRUPTION_KINDS = {
 
 def _decide(step, state, instructions, options):
     """Ask Prism to pick one of the options. Return its choice and how likely it is."""
-    with usage.measure(step, MODEL) as call:
+    with usage.measure(step, MODEL, state) as call:
         response = sarvam.get_client().decisions.create(
             model=MODEL,
             state=state,
@@ -62,7 +62,7 @@ def _decide(step, state, instructions, options):
         call.update(usage.decision(MODEL, response.usage))
         answer = response.answers["verdict"]
         probability = answer.probabilities[answer.choice]
-        call["verdict"] = answer.choice
+        call["verdict"] = call["reply"] = answer.choice
         call["probability"] = round(probability, 3)
     return answer.choice, probability
 

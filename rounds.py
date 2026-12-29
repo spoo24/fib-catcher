@@ -64,10 +64,10 @@ def save_ai_round(topic, difficulty, statements):
     return new["id"]
 
 
-def log_check(topic, difficulty, subject, question, verdicts):
+def log_check(topic, difficulty, subject, question, verdicts, problem=""):
     """Keep every verdict, so we can measure how often the writer goes wrong."""
     line = {"topic": topic, "difficulty": difficulty, "subject": subject, **question,
-            "truth_verdict": verdicts[0], "myth_verdict": verdicts[1]}
+            "truth_verdict": verdicts[0], "myth_verdict": verdicts[1], "review": problem}
     _append(CHECKS_FILE, line)
 
 
@@ -76,7 +76,7 @@ def recent_facts(topic, limit=20):
     return [s["truth"] for r in _on_topic(ai_rounds(), topic) for s in r["statements"]][-limit:]
 
 
-def recent_subjects(topic, limit=15):
+def recent_subjects(topic, limit=30):
     """Subjects from the latest AI rounds, so the next match covers other ones."""
     return [s["subject"] for r in _on_topic(ai_rounds(), topic)
             for s in r["statements"] if "subject" in s][-limit:]

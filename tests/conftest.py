@@ -1,3 +1,7 @@
+import os
+
+os.environ["LANGSMITH_TRACING"] = "false"  # before the game is imported, as it reads this once
+
 import pytest
 
 import config

@@ -5,10 +5,16 @@ services:
     runtime: python
     plan: free
     region: singapore        # the closest to India
-    branch: develop_spoo     # every push to this branch goes live
+    branch: main     # every push to this branch goes live
     buildCommand: pip install -r requirements.txt
     startCommand: python server.py
     healthCheckPath: /api/setup
     envVars:
       - key: SARVAM_API_KEY
         sync: false          # typed into the Render dashboard, never saved here
+      - key: LANGSMITH_TRACING
+        value: "true"
+      - key: LANGSMITH_ENDPOINT
+        value: https://aws.api.smith.langchain.com
+      - key: LANGSMITH_API_KEY
+        sync: false
