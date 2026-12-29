@@ -393,6 +393,7 @@ CALL_COST = (600 * 14 + 400 * 0.25 + 200 * 55) / 1_000_000
 
 
 def test_match_ends_with_its_total_cost(llm, monkeypatch):
+    monkeypatch.setattr(config, "SHOW_USAGE", True)
     monkeypatch.setattr(config, "MAX_ROUNDS", 1)
     llm.replies["question"] += ["not json"]
     view = play_match("AI and Tech", lambda is_lie: False)

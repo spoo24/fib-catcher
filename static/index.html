@@ -70,7 +70,7 @@
       <details>
       <summary>How points work</summary>
       <table id="points">
-        <thead><tr><th>What happens</th><th>You</th><th>Fox</th></tr></thead>
+        <thead><tr><th>What happens</th><th>You</th><th>Prof. Fib</th></tr></thead>
         <tbody></tbody>
       </table>
       <p id="rules"></p>
@@ -90,7 +90,7 @@
 
   <section id="game" hidden>
     <div class="scores">
-      <div class="plate fox-side">Fox <b id="ai"></b></div>
+      <div class="plate fox-side"><span>Prof. Fib</span> <b id="ai"></b></div>
       <div id="lamps" aria-hidden="true"></div>
       <div class="plate you-side">You <b id="player"></b></div>
     </div>
@@ -166,12 +166,14 @@
 <script src="/live.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
-const GRACE_MS = 2000;            // time to object after a statement ends
+const GRACE_MS = 4000;            // time to object after a statement ends
 const READ_MS = 4000;             // time to read a line if voice is not available
+const ALLOW_MS = 15000;           // time to answer the browser's microphone question
 
 const audio = new Audio();
 const introAudio = new Audio();
 let intro = null;      // resolves when the opening line has been said
+let asked = Promise.resolve();  // resolves when the browser's microphone question is answered
 let match = null;
 let clip = 0;         // changes whenever speech or recording should stop
 let timer = null;
@@ -447,6 +449,30 @@ function startLive() {
   talk.answer.then((answer) => { if (answer && live === talk) mic.finish(); });
 }
 
+// Asks for the microphone when the page opens, so the question does not interrupt the fox later.
+// It is switched off again until a match starts.
+async function askEarly() {
+  try {
+    const { state } = await navigator.permissions.query({ name: "microphone" });
+    if (state !== "prompt") return;  // already answered
+  } catch { /* this browser cannot tell, so ask */ }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    stream.getTracks().forEach((track) => track.stop());
+  } catch { /* useVoice() explains it when a match starts */ }
+}
+
+// Gets the microphone ready before the fox says anything, but does not wait for ever.
+async function readyVoice() {
+  const current = visit;
+  const say = (text) => { if (current === visit) $("status").textContent = text; };
+  // Opening the microphone can take a second or two, so only ask if it takes longer.
+  const asking = setInterval(() => say("Please answer your browser's microphone question to start."), 3000);
+  await Promise.race([asked.then(useVoice), new Promise((resolve) => setTimeout(resolve, ALLOW_MS))]);
+  clearInterval(asking);
+  if ($("status").textContent.startsWith("Please answer")) say("Professor Fib is finding the notes...");
+}
+
 // Turns interrupting by talking on or off.
 async function useVoice() {
   $("voice-note").textContent = "";
@@ -582,6 +608,7 @@ async function advance() {
     }
     await intro;
     if (current !== visit) return;
+    introAudio.pause();  // a browser can pause and resume it, and it must never talk over a statement
     if (match.over) return renderEnd(match);
   }
   present();
@@ -607,8 +634,8 @@ function renderEnd(view) {
   localStorage.setItem("played", "yes");  // folds the instructions away next time
   $("guide").open = false;
   $("result").textContent =
-    { player: "You win!", ai: "The fox wins", draw: "It's a draw" }[view.result];
-  $("final").textContent = `You ${view.player_score}, Fox ${view.ai_score}`;
+    { player: "You win!", ai: "Professor Fib wins!", draw: "It's a draw" }[view.result];
+  $("final").textContent = `You ${view.player_score}, Professor Fib ${view.ai_score}`;
   $("lies").replaceChildren(...view.lies.map((lie) => {
     const item = document.createElement("li");
     const stamp = document.createElement("span");
@@ -667,11 +694,13 @@ function playIntro() {
 function startMatch(topic, card) {
   run(async () => {
     card.classList.add("chosen");  // shows which card is getting ready
+    const current = visit;
     try {
-      intro = playIntro();
-      if ($("voice").checked) useVoice();  // asks for the microphone while the round is written
+      const ready = $("voice").checked ? readyVoice() : Promise.resolve();
+      intro = ready.then(() => { if (current === visit) return playIntro(); });
       render(await api("/api/matches", { topic }));
     } catch (error) {
+      visit++;  // so the opening line does not start late
       introAudio.pause();
       throw error;
     } finally {
@@ -759,6 +788,7 @@ run(async () => {
   }
   $("own").hidden = !setup.own_topic;
   $("recorded").hidden = !setup.recorded;
+  if (setup.voice_interrupt) asked = askEarly();
 });
 </script>
 </body>

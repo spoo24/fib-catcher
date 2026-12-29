@@ -35,7 +35,7 @@ def refusal(request):
     if not config.ONLINE:
         return None
     if usage.spent_today() >= config.DAILY_BUDGET:
-        return "The AI teacher has finished teaching for today. Come back tomorrow!"
+        return "Professor Fib has finished teaching for today. Come back tomorrow!"
     who = visitor(request)
     with _lock:
         if _day != usage.today():

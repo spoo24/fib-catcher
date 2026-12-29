@@ -8,7 +8,7 @@ A voice game where an AI teacher slips lies into its lessons and you interrupt t
 
 Pick one of 5 topics, or type your own. A match has 2 rounds of 3 statements (set in `config.py`), and each round has one lie, or sometimes two. The AI reads them aloud. Talk over it when you spot one, or press Objection, and say why it is wrong, in English or mixed speech. If it sounds true, say so, or stay quiet and the lesson goes on.
 
-| What happens | You | AI |
+| What happens | You | Professor Fib |
 |---|---|---|
 | You catch a lie | +10 | 0 |
 | You explain it correctly | +5 | 0 |
