@@ -17,7 +17,8 @@ ROUND_SOURCE="ai"
 # A match costs about Rs 2.
 DAILY_BUDGET = 50        # after this, no new matches start
 HARD_STOP = 60           # after this, every paid call is refused, even during a match
-MATCHES_PER_VISITOR = 5  # people on the same Wi-Fi count as one visitor
+MATCHES_PER_VISITOR = 15  # people on the same Wi-Fi count as one visitor
+LISTENS_PER_MATCH = 60   # recordings in one match. A normal match needs about 10
 
 # Hosts such as Render set PORT. Without it, only this computer can open the game.
 ONLINE = "PORT" in os.environ

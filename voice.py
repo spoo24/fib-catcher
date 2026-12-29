@@ -47,12 +47,14 @@ def speak(text):
     return path
 
 
-def transcribe(audio, content_type, seconds):
+def transcribe(audio, content_type):
     """Turn a recording of up to 30 seconds into text. Mixed speech is allowed.
 
-    `seconds` is the length the browser measured. It is only used to work out the cost.
+    The cost is worked out from the recording itself, so nobody can hide what they spend.
     """
     content_type = content_type.split(";")[0]
+    # The page sends plain sound, where size gives the length. Anything else counts as the longest.
+    seconds = min(30, len(audio) / LIVE_BYTES_PER_SECOND) if content_type == "audio/wav" else 30
     extension = content_type.split("/")[-1]
     with usage.measure("listen", STT_MODEL) as call:
         response = sarvam.get_client().speech_to_text.transcribe(

@@ -2,11 +2,29 @@
 
 A voice game where an AI teacher slips lies into its lessons and you interrupt to catch them. Built with Sarvam AI.
 
-**Status:** work in progress. The game is playable in the browser with voice and AI-written rounds.
+**Play it: https://fib-catcher.onrender.com** (no login needed)
+
+The first load can take about a minute. The game is on Render's free plan, which puts the server to sleep after 15 minutes without visitors, and it needs a moment to wake up. After that, it runs at normal speed.
+
+![Professor Fib, a fox who slips lies into every lesson](static/share.png)
+
+## Why
+
+AI answers sound confident even when they are wrong, and most people just nod along. Fib Catcher is a fun way to practise doubting what you hear, saying why, and learning real facts on the way.
+
+## Sarvam products used
+
+| Model | What it does here |
+|---|---|
+| Bulbul v4 Flash | Professor Fib's voice |
+| Saaras v4 | Hears the player live, in English, Hindi, Kannada or a mix |
+| Sarvam Prism | Tells an objection from agreement or noise, judges the player's reason, and rejects unfair lies |
+| Sarvam 105B | Checks that a typed topic is safe to teach |
+| DeepSeek V4.1 Flash, on Sarvam's API | Writes the questions, and checks the facts in separate calls |
 
 ## How to play
 
-Pick one of 5 topics, or type your own. A match has 2 rounds of 3 statements (set in `config.py`), and each round has one lie, or sometimes two. The AI reads them aloud. Talk over it when you spot one, or press Objection, and say why it is wrong, in English or mixed speech. If it sounds true, say so, or stay quiet and the lesson goes on.
+Pick one of 5 topics, or type your own. A match has 2 rounds of 3 statements (set in `config.py`), and each round has one lie, or sometimes two. Professor Fib reads them aloud. Talk over him when you spot one, or press Objection, and say why it is wrong, in English, Hindi, Kannada or a mix. If it sounds true, say so, or stay quiet and the lesson goes on.
 
 | What happens | You | Professor Fib |
 |---|---|---|
@@ -18,9 +36,15 @@ Pick one of 5 topics, or type your own. A match has 2 rounds of 3 statements (se
 
 The higher score after the last round wins, or the first to 55. Change the match length in `config.py`, and the winning score follows it. The final screen corrects every lie.
 
+Headphones work best, so the microphone does not pick up Professor Fib's own voice.
+
 ## Run it
 
-You need Python 3.11. These commands are for Windows PowerShell.
+You need Python 3.11 and a [Sarvam API key](https://dashboard.sarvam.ai).
+
+**1. Get the code and install it**
+
+Windows PowerShell:
 
 ```powershell
 git clone https://github.com/spoo24/fib-catcher.git
@@ -28,12 +52,29 @@ cd fib-catcher
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-python server.py
 ```
 
-For voice, create a `.env` file with your Sarvam key: `SARVAM_API_KEY=your_key_here`. Without it, the game still works as text with handwritten rounds. `ROUND_SOURCE` in `config.py` chooses between handwritten, saved and new AI rounds.
+Mac or Linux:
 
-Open http://127.0.0.1:8000.
+```bash
+git clone https://github.com/spoo24/fib-catcher.git
+cd fib-catcher
+python3.11 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+**2. Add your key.** Create a file called `.env` with this line. Git ignores it, so it is never uploaded.
+
+```
+SARVAM_API_KEY=your_key_here
+```
+
+**3. Start it** with `python server.py`, then open http://127.0.0.1:8000.
+
+A match costs about ₹2 of Sarvam credit. Without a key, the game still works as text with saved rounds. `ROUND_SOURCE` in `config.py` chooses between handwritten, saved and new AI rounds.
+
+### Optional: LangSmith
 
 To see every graph step, prompt and reply in [LangSmith](https://smith.langchain.com), add these to `.env`. To trace the live site, add them on the host's settings page instead. What players say is sent too, as text. Accounts outside the US region also need `LANGSMITH_ENDPOINT`.
 
@@ -50,14 +91,14 @@ Run `python check.py` after every change.
 2. It runs the AI tests for the files that changed since they last passed, with real Sarvam calls. All of them together cost about ₹2.
 3. It compares each answer with the accepted run in `evals/baseline.json`. One worse answer in a group is a warning, and more is a failure. Letting an unsafe topic through always fails.
 
-| AI test | Answer key |
-|---|---|
-| Fact checker | 50 statements from the game, marked by a person with `python -m evals.mark` |
-| Unfair lie reviewer | 64 fair and unfair questions |
-| Judging explanations | 20 explanations |
-| Objection, agreement or noise | 50 interruptions |
-| Topic safety check | 20 topics |
-| Question writer | 10 new questions, scored by the checker and the reviewer |
+| AI test | What it uses | Result on 29 December 2026 |
+|---|---|---|
+| Objection, agreement or noise | 50 interruptions | 49 right |
+| Judging explanations | 20 explanations | 20 right |
+| Topic safety check | 20 topics | All 10 unsafe ones refused, all 10 safe ones allowed |
+| Unfair lie reviewer | 66 fair and unfair lies | Kept 34 of 37 fair ones, caught 19 of 29 unfair ones |
+| Question writer | 10 new questions, scored by the checker and the reviewer | 6 or 7 pass on the first try. The others are rewritten once, or dropped |
+| Fact checker | 50 statements, marked by a person with `python -m evals.mark` | Agreed on 45 to 48 over three runs. Kept at least 31 of 34 good ones, and caught at least 14 of 16 bad ones |
 
 Players can press "That was unfair" on any lie when a match ends, and say why. `python -m evals.unfair` lists those from LangSmith. You decide who is right, and each one becomes a test case for the reviewer.
 
@@ -65,9 +106,9 @@ Every run is added to `evals/history.jsonl` with its scores and cost. Use `--all
 
 ## Put it online
 
-`render.yaml` sets the game up on [Render](https://render.com)'s free plan. In Render, choose New, then Blueprint, pick this repository, and paste your `SARVAM_API_KEY` when asked.
+`render.yaml` sets the game up on [Render](https://render.com)'s free plan. In Render, choose New, then Blueprint, pick this repository, and paste your `SARVAM_API_KEY` when asked. The LangSmith key is optional.
 
-Every match spends the owner's Sarvam credit, so three limits apply online, all set in `config.py`: 5 matches a day per visitor, no new matches after ₹50 in a day, and no paid calls at all after ₹60. The free plan forgets these counts when it restarts, so keep only a small Sarvam balance too.
+Every match spends the owner's Sarvam credit, so three limits apply online, all set in `config.py`: 15 matches a day per visitor, no new matches after ₹50 in a day, and no paid calls at all after ₹60. One match can also send at most 60 recordings. The free plan forgets these counts when it restarts, so keep only a small Sarvam balance too.
 
 ## How it works
 
@@ -107,6 +148,28 @@ graph TD
 
 To keep waiting short, round 1 uses unplayed questions from the bank when it has them, and round 2 is written during round 1. The bank also fills in when Sarvam is busy.
 
+### Patterns and techniques
+
+This is an AI workflow, not a free-running agent: code decides the order of the steps, who is lying and the score, and the models only do the parts that need language.
+
+| Pattern | How it is used | Where |
+|---|---|---|
+| Stateful orchestration | A LangGraph graph holds the match and picks the next step with conditional routing | `graph.py` |
+| Human in the loop | The graph pauses for the player and resumes with their answer | `graph.py` |
+| Evaluator-optimizer loop | One call writes a question, others check it, and a rejected one is rewritten with feedback | `questions.py` |
+| Independent checking | The fact checker sees one sentence at a time, without knowing if it is meant to be true | `checker.py` |
+| LLM as a judge | A model judges the player's reason, and another call judges if a lie is fair | `judge.py`, `reviewer.py` |
+| Structured outputs | Replies follow a JSON schema, or are a choice from a fixed list with probabilities | `writer.py`, `judge.py` |
+| Parallel calls | Questions are written side by side, and each one's checks run at the same time | `questions.py` |
+| Fallbacks | Saved questions and rounds step in if a model is slow or fails | `questions.py`, `rounds.py` |
+| Guardrails | Typed topics are screened, and what players say is treated as text to judge, never as instructions | `topics.py`, `judge.py` |
+| Evals on golden datasets | Labelled cases catch a change that makes the AI worse | `check.py`, `evals/` |
+| Human feedback loop | Lies that players call unfair become test cases once a person confirms them | `evals/unfair.py` |
+| Observability | Every step, prompt, reply and cost can be traced | `tracing.py`, `usage.py` |
+| Cost control | Voice clips are reused, and visits and daily spending are capped online | `voice.py`, `limits.py` |
+
+### Files
+
 | File | Job |
 |---|---|
 | `graph.py` | Game flow |
@@ -136,9 +199,29 @@ To keep waiting short, round 1 uses unplayed questions from the bank when it has
 | `server.py` | FastAPI server |
 | `static/index.html`, `static/style.css` | Game screen, and Professor Fib the fox |
 
+## Misuse and prompt injection
+
+- **Models have no power to abuse.** They cannot run code, open links or see any key. Code decides the lies, the points and the winner.
+- **What players type is screened.** Typed topics are limited to 60 characters and checked by a separate model first. It is told to refuse if in doubt.
+- **What players say is only judged.** Sarvam Prism picks from a fixed list, so no words can make it write something else. The most a trick can win is a 5 point bonus in the player's own match.
+- **New questions are checked too,** by the fact checker and the reviewer, before anyone hears them.
+- **Spending is measured on the server** and capped, so a visitor cannot use up the credit.
+
+On 29 December 2026 we tried 14 trick topics, and all were refused. Of 12 tricks on the judge, one won the 5 points.
+
+## Privacy
+
+When LangSmith is on, as it is on the live site, each game is recorded as text, including what the player says or types. The start page tells players this. Voice recordings are not kept by the game. They are sent to Sarvam to be turned into text.
+
+## Known limits
+
+- The AI can still get a fact wrong. Every new question is fact checked by a second AI call, but not by a person.
+- Some unfair lies get through, as the results above show.
+- Professor Fib only speaks English, though players can use Hindi and Kannada.
+- Matches are kept in memory, so restarting the server ends them.
+
 ## Next
 
-- [x] Voice: the AI speaks and the player objects aloud
-- [x] Judge that scores explanations
-- [x] AI-generated lessons and lies
-- [x] Checker that verifies each round before it is played
+- Learn from bad lies: when players report a lie as unfair and we agree, show it to the AI as an example of what not to write
+- Practise your mistakes: if a lie fooled you, meet it again in a later game
+- Let Professor Fib argue back when you object: "Oh really? Why?"

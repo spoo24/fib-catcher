@@ -25,7 +25,6 @@ const SHARE_APPS = [
     icon: "M2 4h20a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm10 9.2L22 7V6H2v1z" },
 ];
 const COPY_ICON = "M8 1h12a2 2 0 0 1 2 2v14h-2V3H8zM4 5h11a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z";
-const LINK_ICON = "M3.9 12A3.1 3.1 0 0 1 7 8.9h4V7H7a5 5 0 0 0 0 10h4v-1.9H7A3.1 3.1 0 0 1 3.9 12zM8 13h8v-2H8zm9-6h-4v1.9h4a3.1 3.1 0 0 1 0 6.2h-4V17h4a5 5 0 0 0 0-10z";
 const MORE_ICON = "M5 9.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zm7 0a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zm7 0a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5z";
 
 // A link or button with a logo. say() changes its words for a moment.
@@ -58,22 +57,21 @@ function fillShareMenu(menu) {
     item.onclick = () => say("Opening...");  // the other app can take a few seconds
     menu.append(item);
   }
-  for (const [name, text, icon] of [["Copy message", MESSAGE, COPY_ICON], ["Copy link", GAME_LINK, LINK_ICON]]) {
-    const { item, say } = shareItem("button", name, icon);
-    item.onclick = async () => {
-      try {
-        await navigator.clipboard.writeText(text);
-        say("Copied!");
-      } catch {
-        prompt("Copy this:", text.replace(/\n+/g, " "));
-      }
-    };
-    menu.append(item);
-  }
-  // The phone's own list of apps, such as Instagram and Messages. On a computer it offers very little.
+  // A phone's own list of apps can also copy the message. On a computer that list offers very little.
   if (navigator.share && ON_PHONE) {
     const { item } = shareItem("button", "More apps", MORE_ICON);
     item.onclick = () => navigator.share({ text: MESSAGE }).catch(() => {});
     menu.append(item);
+    return;
   }
+  const { item, say } = shareItem("button", "Copy message", COPY_ICON);
+  item.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(MESSAGE);
+      say("Copied!");
+    } catch {
+      prompt("Copy this:", MESSAGE.replace(/\n+/g, " "));
+    }
+  };
+  menu.append(item);
 }

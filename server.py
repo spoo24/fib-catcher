@@ -5,7 +5,7 @@ import os
 import random
 import threading
 import uuid
-from collections import defaultdict
+from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from contextvars import copy_context
@@ -65,6 +65,7 @@ async def lifespan(app):
 app = FastAPI(title="Fib Catcher", lifespan=lifespan)
 # One request at a time per match, so a double click cannot score twice.
 locks = defaultdict(threading.Lock)
+listens = Counter()  # match id -> recordings sent, each of which costs money
 flagged = defaultdict(set)  # match id -> the lies its player called unfair
 
 
@@ -190,6 +191,7 @@ def new_match(body: NewMatch, request: Request):
     for old in graph.forget_old_matches():
         locks.pop(old, None)
         flagged.pop(old, None)
+        listens.pop(old, None)
     match_id = uuid.uuid4().hex
     name, subjects = choose_topic(match_id, " ".join(body.topic.split()))
     return public_view(match_id, graph.start_match(match_id, name, subjects))
@@ -316,9 +318,15 @@ def statement_audio(match_id: str, turn: int):
     return FileResponse(path, media_type="audio/mpeg")
 
 
+def count_listen(match_id):
+    """Refuse a match that sends far more recordings than anyone playing would."""
+    if listens[match_id] >= config.LISTENS_PER_MATCH:
+        raise HTTPException(429, "That is a lot of talking! Please use the buttons.")
+    listens[match_id] += 1
+
+
 @app.post("/api/matches/{match_id}/transcript")
 async def objection_transcript(match_id: str, turn: int, request: Request,
-                               seconds: float = Query(default=0, ge=0, le=60),
                                interrupted: bool = False):
     """Turn a recording into text, and say whether it is an objection or agreement.
 
@@ -330,9 +338,10 @@ async def objection_transcript(match_id: str, turn: int, request: Request,
         raise HTTPException(400, "The recording is empty.")
     if len(audio) > MAX_RECORDING_BYTES:
         raise HTTPException(413, "The recording is too long.")
+    count_listen(match_id)
     content_type = request.headers.get("content-type", "audio/webm")
     text = await run_in_threadpool(
-        call_voice, match_id, voice.transcribe, audio, content_type, seconds)
+        call_voice, match_id, voice.transcribe, audio, content_type)
     return await understood(match_id, state, text, interrupted)
 
 
@@ -347,6 +356,7 @@ async def listen_live(socket: WebSocket, match_id: str, turn: int, interrupted: 
     await socket.accept()
     try:
         state = current_state(match_id, turn)
+        count_listen(match_id)
     except HTTPException:
         await socket.close(1008)
         return

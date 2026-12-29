@@ -4,12 +4,14 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 
+import config
 import graph
 import judge
 import reactions
 import sarvam as sarvam_module
 import server
 import usage
+import voice
 from server import app
 
 client = TestClient(app)
@@ -53,11 +55,12 @@ def test_clip_is_paid_for_once(match, sarvam):
 
 
 def test_transcript(match, sarvam):
-    response = client.post(f"{match}/transcript?turn=0&seconds=5.2", content=b"sound",
-                           headers={"Content-Type": "audio/webm;codecs=opus"})
+    sound = b"x" * int(5.2 * voice.LIVE_BYTES_PER_SECOND)
+    response = client.post(f"{match}/transcript?turn=0", content=sound,
+                           headers={"Content-Type": "audio/wav"})
     assert response.json() == {"text": "RAG retrain nahi karta", "objection": True, "agreed": False,
                                "noise": False}
-    assert sarvam[0]["file"] == ("objection.webm", b"sound", "audio/webm")
+    assert sarvam[0]["file"] == ("objection.wav", sound, "audio/wav")
     total = usage.summary(match.split("/")[-1])
     assert total["cost"] == pytest.approx(6 * 0.49 / 60)  # billed per second, rounded up
 
@@ -74,6 +77,18 @@ def test_talking_over_the_ai_is_checked(match, sarvam, monkeypatch, answer, obje
                            headers={"Content-Type": "audio/wav"})
     heard = response.json()
     assert (heard["objection"], heard["agreed"]) == (objection, agreed)
+
+
+def test_player_cannot_hide_the_cost_of_a_recording(match, sarvam):
+    client.post(f"{match}/transcript?turn=0&seconds=0", content=b"small but long",
+                headers={"Content-Type": "audio/webm"})
+    assert usage.summary(match.split("/")[-1])["cost"] == pytest.approx(30 * usage.LISTEN_PRICE)
+
+
+def test_recordings_in_one_match_are_limited(match, sarvam, monkeypatch):
+    monkeypatch.setattr(config, "LISTENS_PER_MATCH", 2)
+    codes = [client.post(f"{match}/transcript?turn=0", content=b"x").status_code for _ in range(3)]
+    assert codes == [200, 200, 429] and len(sarvam) == 2
 
 
 def test_wrong_turn_or_match_costs_nothing(match, sarvam):

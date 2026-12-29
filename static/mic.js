@@ -36,7 +36,7 @@ class Mic {
   // onInterrupt() is called when the player talks over the AI. Recording has already begun.
   // onSound(samples) gets each piece of a recording as it happens, ready to send live.
   // onPause() is called at each short gap in a recording.
-  // onDone(recording, seconds) is called at the end. recording is null if nothing was said.
+  // onDone(recording) is called at the end. recording is null if nothing was said.
   // foxLevel() returns how loud the AI's own voice is now, or 0 while it is quiet.
   // onLevel(share) gets the loudness for the mic meter. 1 is just loud enough to interrupt, and
   // null means the microphone was closed.
@@ -164,9 +164,9 @@ class Mic {
     if (this.mode !== "record") return;
     const { blocks, heard } = this;
     this.stop();
-    if (!heard) return this.onDone(null, 0);
+    if (!heard) return this.onDone(null);
     const samples = shrink(blocks, this.rate);
-    this.onDone(wav(samples), samples.length / RATE);
+    this.onDone(wav(samples));
   }
 
   falseAlarm() {

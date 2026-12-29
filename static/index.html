@@ -203,6 +203,7 @@ let asked = Promise.resolve();  // resolves when the browser's microphone questi
 let match = null;
 let clip = 0;         // changes whenever speech or recording should stop
 let timer = null;
+let begun = false;    // the current statement has started playing
 let byVoice = false;  // the player interrupted by talking, not with the button
 let live = null;       // sends the player's voice while they talk
 let words = [];       // words still to be shown as the AI says them
@@ -356,10 +357,11 @@ function foxLevel() {
 async function speak() {
   stopAll();
   const id = clip;
+  begun = false;
   if ($("voice").checked) mic.watch();
   $("status").textContent = "Professor Fib is speaking...";
   try {
-    await playClip(matchUrl("audio"), id, followVoice);
+    await playClip(matchUrl("audio"), id, () => { begun = true; followVoice(); });
     if (id !== clip) return;
     showWords();
     lastChance();
@@ -384,6 +386,7 @@ async function resumeStatement() {
   const id = clip;
   panel("choices");
   mood("idle");
+  if (!begun) return speak();  // stopped before the first word, so there is nothing to carry on from
   mic.watch();
   if (audio.ended) return lastChance();
   $("status").textContent = "Professor Fib is speaking...";
@@ -540,7 +543,7 @@ async function startObjection() {
   }
 }
 
-function finishObjection(recording, seconds) {
+function finishObjection(recording) {
   run(async () => {
     const talk = live;
     live = null;  // so stopAll() leaves it open for the final words
@@ -552,7 +555,7 @@ function finishObjection(recording, seconds) {
     if (fromLive) heard = fromLive;
     else try {
       // Live words did not work, so send the whole recording.
-      const url = `${matchUrl("transcript")}&seconds=${seconds.toFixed(1)}&interrupted=${byVoice}`;
+      const url = `${matchUrl("transcript")}&interrupted=${byVoice}`;
       const response = recording && await fetch(url, {
         method: "POST", headers: { "Content-Type": recording.type }, body: recording,
       });
