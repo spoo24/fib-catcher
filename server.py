@@ -30,6 +30,7 @@ import reactions
 import rounds
 import sarvam
 import topics
+import tracing
 import usage
 import voice
 import writer
@@ -164,6 +165,7 @@ def setup():
                    "agree": game.AGREE_POINTS,
                    "missed": game.MISSED_LIE_POINTS, "wrong": game.WRONG_OBJECTION_POINTS},
         "voice_interrupt": config.VOICE_INTERRUPT,
+        "recorded": tracing.ON,  # the page tells players that a record is kept
     }
 
 

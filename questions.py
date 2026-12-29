@@ -113,7 +113,7 @@ def in_background(function, *args):
 def make_question(topic, subject, difficulty, avoid):
     """Return a checked question, saved in the bank if it is fair, or None if none passed."""
     state = QUESTION_GRAPH.invoke({"topic": topic, "subject": subject, "difficulty": difficulty,
-                                   "avoid": avoid, "tries": 0})
+                                   "avoid": avoid, "tries": 0}, {"run_name": "write a question"})
     if not passed(state):
         return None
     question = {**state["question"], "subject": subject, "difficulty": difficulty}

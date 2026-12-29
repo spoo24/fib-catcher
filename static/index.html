@@ -78,6 +78,7 @@
       <p>You can speak English, Hindi, Kannada or a mix.</p>
     </details>
     <h2>Pick a topic</h2>
+    <p id="recorded" class="muted" hidden>🔒 We keep a text record of each game to improve it, including what you say. Please don't share private information.</p>
     <div id="topics">
       <form id="own" class="card" style="--colour: #22183a" hidden>
         <label for="own-topic"><strong>✏️ Pick your own</strong></label>
@@ -757,6 +758,7 @@ run(async () => {
     $("own").before(card);
   }
   $("own").hidden = !setup.own_topic;
+  $("recorded").hidden = !setup.recorded;
 });
 </script>
 </body>

@@ -31,7 +31,7 @@ def speak(text):
     path = AUDIO_DIR / f"{name}.mp3"
     with _speak_locks[name]:
         if not path.exists():
-            with usage.measure("speak", TTS_MODEL) as call:
+            with usage.measure("speak", TTS_MODEL, {"text": text}) as call:
                 response = sarvam.get_client().text_to_speech.convert(
                     text=text,
                     language_code="en-IN",
@@ -62,6 +62,7 @@ def transcribe(audio, content_type, seconds):
             language_code="unknown",
         )
         call.update(usage.listening(seconds))
+        call["reply"] = response.transcript.strip()
     return response.transcript.strip()
 
 
@@ -117,4 +118,5 @@ async def transcribe_live(chunks, on_partial):
                 for task in tasks:
                     task.cancel()
                 call.update(usage.listening(sent / LIVE_BYTES_PER_SECOND))
+                call["reply"] = " ".join(finals).strip()
     return " ".join(finals).strip()

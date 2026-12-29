@@ -38,10 +38,11 @@ ADVICE = {
 
 def review(topic, question):
     """Return "fair", or the biggest problem: one of the keys of ADVICE."""
-    with usage.measure("reviewer", MODEL) as call:
+    state = {"topic": topic, "truth": question["truth"], "lie": question["myth"]}
+    with usage.measure("reviewer", MODEL, state) as call:
         response = sarvam.get_client().decisions.create(
             model=MODEL,
-            state={"topic": topic, "truth": question["truth"], "lie": question["myth"]},
+            state=state,
             questions={
                 "lie": {"type": "choice", "criteria": CHOICES, "instructions":
                         "Which describes this lie best, for a trivia game where players must tell if "
@@ -63,5 +64,5 @@ def review(topic, question):
             verdict = "sensitive"
         elif chances.pop(FAIR) < MIN_FAIR:
             verdict = max(chances, key=chances.get)
-        call["verdict"] = verdict
+        call["verdict"] = call["reply"] = verdict
     return verdict

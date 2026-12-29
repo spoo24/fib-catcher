@@ -50,16 +50,18 @@ def check(texts):
 
 
 def _check_one(text):
-    with usage.measure("checker", MODEL) as call:
+    messages = [{"role": "user", "content": PROMPT.format(statement=text)}]
+    with usage.measure("checker", MODEL, {"messages": messages}) as call:
         response = sarvam.get_client().chat.completions_v2(
             model=MODEL,
-            messages=[{"role": "user", "content": PROMPT.format(statement=text)}],
+            messages=messages,
             reasoning_effort=THINKING,
             response_format=SCHEMA,
             max_tokens=MAX_TOKENS,
         )
         if response.usage:
             call.update(usage.llm(MODEL, response.usage))
+        call["reply"] = response.choices[0].message.content
     if response.choices[0].finish_reason == "length":
         return "unsure"
     return json.loads(response.choices[0].message.content)["verdict"]

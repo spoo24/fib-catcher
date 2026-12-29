@@ -35,6 +35,13 @@ For voice, create a `.env` file with your Sarvam key: `SARVAM_API_KEY=your_key_h
 
 Open http://127.0.0.1:8000.
 
+To see every graph step, prompt and reply in [LangSmith](https://smith.langchain.com), add these to `.env`. To trace the live site, add them on the host's settings page instead. What players say is sent too, as text. Accounts outside the US region also need `LANGSMITH_ENDPOINT`.
+
+```
+LANGSMITH_TRACING=true
+LANGSMITH_API_KEY=your_key_here
+```
+
 ## Check a change
 
 Run `python check.py` after every change.
@@ -112,6 +119,7 @@ To keep waiting short, round 1 uses unplayed questions from the bank when it has
 | `question_bank.jsonl`, `fill_bank.py` | Checked questions, and the script that adds more |
 | `check.py`, `evals/` | Checks every change against the accepted AI scores |
 | `reactions.py` | What the AI says after each turn |
+| `tracing.py` | Shows every graph step, prompt and reply in LangSmith |
 | `usage.py` | Records tokens, time and cost of every call in `usage.jsonl` |
 | `limits.py` | Limits matches per visitor and spending per day when online |
 | `similar.py` | Spots repeated facts |

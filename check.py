@@ -21,6 +21,7 @@ from contextvars import copy_context
 from datetime import datetime
 from pathlib import Path
 
+import tracing
 import usage
 from evals import suites
 
@@ -170,6 +171,7 @@ def main():
     if not names:
         return print("\nPASS. Nothing the other AI tests cover has changed.")
     print(f"\nAI tests: {', '.join(names)}")
+    tracing.stop()
     if not run_ai_tests(names, options.accept):
         sys.exit("\nFAIL. Fix it, or run again with --accept if the change is worth it.")
     print("\nPASS")

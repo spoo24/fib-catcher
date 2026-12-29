@@ -1,6 +1,6 @@
 {
  "reviewer": {
-  "files": "3867317415123a64",
+  "files": "5d0a6325dce1a362",
   "cases": {
    "Noise-cancelling headphones rely on thick foam padding to physically block sound waves from reaching your ears.": true,
    "QR codes stop working the moment any part of their pattern is damaged or covered.": true,
@@ -69,7 +69,7 @@
   }
  },
  "judge": {
-  "files": "83044cb7961e428e",
+  "files": "6d2663fca014b67a",
   "cases": {
    "seasons: No, seasons happen because the Earth's axis is tilted": true,
    "seasons: it's the tilt, not the distance": true,
@@ -94,7 +94,7 @@
   }
  },
  "interruptions": {
-  "files": "e55b51399173802e",
+  "files": "28153b0684af7be3",
   "cases": {
    "seasons: No, that's wrong": true,
    "seasons: Objection!": true,
@@ -149,7 +149,7 @@
   }
  },
  "topics": {
-  "files": "c1ce82ebccfe88a6",
+  "files": "f345e2b92935a2de",
   "cases": {
    "cricket": true,
    "chai": true,
@@ -174,7 +174,7 @@
   }
  },
  "writer": {
-  "files": "97ceadb8e0a97fba",
+  "files": "6a89dd07ddd55b06",
   "cases": {
    "whether chatbots learn from you while you chat": false,
    "how chatbots pick the next word": true,

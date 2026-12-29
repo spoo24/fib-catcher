@@ -12,6 +12,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import config
+import tracing
 
 log = logging.getLogger("fibcatcher")
 
@@ -53,26 +54,33 @@ def for_match(match_id):
     """Count every call made inside this block towards one match."""
     token = _match.set(match_id)
     try:
-        yield
+        with tracing.thread(match_id):
+            yield
     finally:
         _match.reset(token)
 
 
 @contextmanager
-def measure(step, model):
-    """Time one call. The caller adds tokens and cost to the yielded dict."""
+def measure(step, model, sent=None):
+    """Time one call. The caller adds tokens and cost to the yielded dict.
+
+    `sent` and call["reply"] are only for LangSmith. They are not kept in the log file.
+    """
     if config.ONLINE and spent_today() >= config.HARD_STOP:
         raise BudgetSpent(f"Rs {config.HARD_STOP} spent today")
     call = {"step": step, "model": model, "cost": 0.0}
-    start = time.perf_counter()
-    try:
-        yield call
-    except Exception:
-        call["failed"] = True  # whether it was billed is unknown
-        raise
-    finally:
-        call["seconds"] = round(time.perf_counter() - start, 2)
-        _save(call)
+    with tracing.model_call(step, model, sent) as finish:
+        start = time.perf_counter()
+        try:
+            yield call
+        except Exception:
+            call["failed"] = True  # whether it was billed is unknown
+            raise
+        finally:
+            call["seconds"] = round(time.perf_counter() - start, 2)
+            reply = call.pop("reply", None)
+            _save(call)
+            finish(call, reply)
 
 
 def _save(call):

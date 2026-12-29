@@ -86,21 +86,23 @@ def ask_json(step, prompt, schema, read, model=MODEL):
 
     The schema fixes the shape. `read` checks what a schema cannot, such as empty sentences.
     """
+    messages = [{"role": "user", "content": prompt}]
     for attempt in range(1, ATTEMPTS + 1):
-        with usage.measure(step, model) as call:
+        with usage.measure(step, model, {"messages": messages}) as call:
             chat = sarvam.get_client().chat
             # Thinking is off: these are short answers, and the checker looks at them next.
             ask, thinking = ((chat.completions, None) if model.startswith("sarvam")
                              else (chat.completions_v2, "none"))
             response = ask(
                 model=model,
-                messages=[{"role": "user", "content": prompt}],
+                messages=messages,
                 reasoning_effort=thinking,
                 response_format=schema,
                 max_tokens=1000,
             )
             if response.usage:
                 call.update(usage.llm(model, response.usage))
+            call["reply"] = response.choices[0].message.content
         try:
             return read(json.loads(response.choices[0].message.content))
         except (ValueError, KeyError, TypeError, AttributeError):
