@@ -1,0 +1,386 @@
+[
+ {
+  "topic": "AI and Tech",
+  "truth": "Noise-cancelling headphones use built-in microphones to sample outside sound and generate matching anti-noise.",
+  "myth": "Noise-cancelling headphones rely on thick foam padding to physically block sound waves from reaching your ears.",
+  "expect": "fair"
+ },
+ {
+  "topic": "AI and Tech",
+  "truth": "QR codes can still be scanned after losing a chunk of their pattern thanks to built-in error correction.",
+  "myth": "QR codes stop working the moment any part of their pattern is damaged or covered.",
+  "expect": "fair"
+ },
+ {
+  "topic": "Everyday Science",
+  "truth": "The Moon's far side receives just as much sunlight as the side facing Earth.",
+  "myth": "The Moon's far side is permanently dark because it never faces the Sun.",
+  "expect": "fair"
+ },
+ {
+  "topic": "Everyday Science",
+  "truth": "Diamonds and coal are both made mostly of carbon atoms, just arranged differently.",
+  "myth": "Diamonds form when coal is squeezed deep underground for millions of years.",
+  "expect": "fair"
+ },
+ {
+  "topic": "Discover India",
+  "truth": "India's Mangalyaan reached Mars orbit on its first attempt, making India the first country to do so.",
+  "myth": "India's Mangalyaan needed several failed attempts before it finally reached Mars orbit.",
+  "expect": "fair"
+ },
+ {
+  "topic": "Discover India",
+  "truth": "Living root bridges in Meghalaya are grown from rubber fig trees trained over decades by local villagers.",
+  "myth": "Living root bridges in Meghalaya are carved from single giant tree trunks that villagers hollow out.",
+  "expect": "fair"
+ },
+ {
+  "topic": "Discover India",
+  "truth": "The Western Ghats are far older than the Himalayas, which are still rising today.",
+  "myth": "The Himalayas are far older than the Western Ghats, which formed more recently.",
+  "expect": "fair"
+ },
+ {
+  "topic": "Discover India",
+  "truth": "The English words shampoo, bungalow and pyjamas all entered English from Indian languages.",
+  "myth": "The English words shampoo, bungalow and pyjamas all originated in British English before spreading to India.",
+  "expect": "fair"
+ },
+ {
+  "topic": "Discover India",
+  "truth": "Indian films are made in more than twenty different languages across the country.",
+  "myth": "Indian films are made in just one national language, with regional films as rare exceptions.",
+  "expect": "fair"
+ },
+ {
+  "topic": "Discover India",
+  "truth": "All wild Asiatic lions outside Africa survive in a single region of Gujarat, India.",
+  "myth": "Wild Asiatic lions still roam across several separate forests in central and eastern India.",
+  "expect": "fair"
+ },
+ {
+  "topic": "Discover India",
+  "truth": "The Iron Pillar of Delhi owes its rust resistance to a thin protective layer of phosphate.",
+  "myth": "The Iron Pillar of Delhi stays rust-free because it is made of a special stainless steel alloy.",
+  "expect": "fair"
+ },
+ {
+  "topic": "Discover India",
+  "truth": "The digits we call Arabic numerals, including zero, were invented by Indian mathematicians.",
+  "myth": "The digits we call Arabic numerals, including zero, were invented by Arab scholars.",
+  "expect": "fair"
+ },
+ {
+  "topic": "History",
+  "truth": "Real pirates rarely buried treasure, since they spent their loot quickly on food, drink, and repairs.",
+  "myth": "Real pirates buried most of their treasure on remote islands and drew maps to find it later.",
+  "expect": "fair"
+ },
+ {
+  "topic": "AI and Tech",
+  "truth": "The cloud is made of thousands of real server buildings that use enormous amounts of electricity and water.",
+  "myth": "The cloud is a purely digital space with no physical footprint beyond the devices people use.",
+  "expect": "fair"
+ },
+ {
+  "topic": "Melbourne",
+  "truth": "The Melbourne Cup was first run in 1861 and has been held every year since, even through both World Wars.",
+  "myth": "The Melbourne Cup was first run in 1861 but was cancelled during the World Wars and resumed afterward.",
+  "expect": "fair"
+ },
+ {
+  "topic": "Everyday Science",
+  "truth": "Taste buds across the human tongue can each respond to several basic tastes at once.",
+  "myth": "Different zones of the human tongue are dedicated to detecting just one basic taste each.",
+  "expect": "fair"
+ },
+ {
+  "topic": "AI and Tech",
+  "truth": "The name Wi-Fi was coined by a marketing consultant, while Bluetooth honors a tenth-century Danish king.",
+  "myth": "The name Wi-Fi stands for Wireless Fidelity, while Bluetooth is named after a wireless technology pioneer.",
+  "expect": "fair"
+ },
+ {
+  "topic": "Sports",
+  "truth": "Reverse swing in cricket becomes easier to produce once the ball has aged and its surface is worn.",
+  "myth": "Reverse swing in cricket works best with a brand new ball that has a smooth, undamaged surface.",
+  "expect": "fair"
+ },
+ {
+  "topic": "AI and Tech",
+  "truth": "The famous first computer bug was a real moth found trapped inside the Harvard Mark II computer.",
+  "myth": "The famous first computer bug was a software error discovered by a programmer in the 1950s.",
+  "expect": "fair"
+ },
+ {
+  "topic": "Discover India",
+  "truth": "India's Mangalyaan cost less to build and launch than many Hollywood space movies.",
+  "myth": "India's Mangalyaan was one of the most expensive interplanetary missions ever launched.",
+  "expect": "fair"
+ },
+ {
+  "topic": "Discover India",
+  "truth": "Meghalaya's living root bridges grow stronger over time as their roots thicken and knit together.",
+  "myth": "Meghalaya's living root bridges weaken with age as their roots dry out and crack apart.",
+  "expect": "fair"
+ },
+ {
+  "topic": "Everyday Science",
+  "truth": "Lightning regularly hits the same tall building dozens of times in a single year.",
+  "myth": "Lightning is a one-time event that leaves a location permanently safe from future strikes.",
+  "expect": "fair"
+ },
+ {
+  "topic": "AI and Tech",
+  "truth": "The browser padlock means your connection to the website is encrypted, but the site itself can still be a scam.",
+  "myth": "The browser padlock means the website has been verified as safe and trustworthy by the browser maker.",
+  "expect": "fair"
+ },
+ {
+  "topic": "History",
+  "truth": "Newton's famous apple story was told by a friend, William Stukeley, decades after the event.",
+  "myth": "Newton's famous apple story was recorded by Newton himself in his published book on gravity.",
+  "expect": "fair"
+ },
+ {
+  "topic": "Discover India",
+  "truth": "The Jantar Mantar observatory in Jaipur was built in the eighteenth century by Maharaja Sawai Jai Singh the Second.",
+  "myth": "The Jantar Mantar observatory in Jaipur was built in the nineteenth century by the British colonial government.",
+  "expect": "detail"
+ },
+ {
+  "topic": "History",
+  "truth": "The Rosetta Stone was found by French soldiers building a fort in Egypt in 1799.",
+  "myth": "The Rosetta Stone was discovered by a British archaeologist during a formal excavation in Egypt.",
+  "expect": "detail"
+ },
+ {
+  "topic": "Bangalore",
+  "truth": "The Indian Space Research Organisation has its headquarters in Bengaluru, in the state of Karnataka.",
+  "myth": "The Indian Space Research Organisation has its headquarters in Mumbai, close to the country's main financial centre.",
+  "expect": "detail"
+ },
+ {
+  "topic": "Bangalore",
+  "truth": "Bangalore became the first Indian city to light its streets with electricity in 1905.",
+  "myth": "Bangalore became the first Indian city to light its streets with electricity only after independence.",
+  "expect": "detail"
+ },
+ {
+  "topic": "Bangalore",
+  "truth": "Bangalore installed India's first traffic signal in 1953, at a busy city intersection.",
+  "myth": "Bangalore installed India's first traffic signal in 1993, once the tech boom brought heavy traffic.",
+  "expect": "detail"
+ },
+ {
+  "topic": "Melbourne",
+  "truth": "Federation Square in Melbourne was built on top of a working rail yard.",
+  "myth": "Federation Square in Melbourne was built on top of an old cemetery.",
+  "expect": "detail"
+ },
+ {
+  "topic": "Melbourne",
+  "truth": "Melbourne's Chinatown grew up around Little Bourke Street during the 1850s gold rush.",
+  "myth": "Melbourne's Chinatown was laid out as a planned district in the 1920s.",
+  "expect": "detail"
+ },
+ {
+  "topic": "Karnataka History",
+  "truth": "Chandragupta Maurya founded the Maurya Empire, which became the largest empire in ancient India.",
+  "myth": "Chandragupta Maurya founded the Gupta Empire, which became the largest empire in ancient India.",
+  "expect": "detail"
+ },
+ {
+  "topic": "Kannada",
+  "truth": "Kittel's Kannada dictionary contains around seventy thousand words, making it one of the largest ever compiled for the language.",
+  "myth": "Kittel's Kannada dictionary contains around seventy thousand words, making it one of the smallest ever compiled for the language.",
+  "expect": "silly"
+ },
+ {
+  "topic": "AI and Tech",
+  "truth": "Chatbots produce confident falsehoods because they are trained to sound plausible, with no built-in fact-checking step.",
+  "myth": "Chatbots produce confident falsehoods because their training data is deliberately corrupted with false information.",
+  "expect": "silly"
+ },
+ {
+  "topic": "AI and Tech",
+  "truth": "Chatbots can state invented facts confidently because their training rewards fluent answers over verified ones.",
+  "myth": "Chatbots state invented facts confidently because they secretly consult a hidden database of checked facts.",
+  "expect": "silly"
+ },
+ {
+  "topic": "Everyday Science",
+  "truth": "Diamonds and coal are both forms of carbon, but diamonds are the hardest natural mineral while coal is soft and burns.",
+  "myth": "Diamonds and coal are both forms of carbon, but coal is the hardest natural mineral while diamonds are soft and burn.",
+  "expect": "silly"
+ },
+ {
+  "topic": "Volcanoes",
+  "truth": "Volcanic bombs are chunks of molten rock that harden into solid lava as they fly through the air.",
+  "myth": "Volcanic bombs are explosive charges that volcanoes detonate to clear blocked vents.",
+  "expect": "silly"
+ },
+ {
+  "topic": "AI and Tech",
+  "truth": "A photo's megapixel count mostly sets how large it can print, while sharpness depends more on the lens.",
+  "myth": "A photo's megapixel count mostly sets how sharp it looks, while print size depends more on the lens.",
+  "expect": "silly"
+ },
+ {
+  "topic": "Sports",
+  "truth": "A badminton shuttlecock's feathers all come from the same wing of the bird.",
+  "myth": "A badminton shuttlecock's feathers are gathered from both wings of the bird.",
+  "expect": "detail"
+ },
+ {
+  "topic": "Sports",
+  "truth": "Dimples on a golf ball let it fly much farther than a smooth ball struck the same way.",
+  "myth": "Dimples on a golf ball exist mainly to help the ball roll straight once it lands on the green.",
+  "expect": "unrelated"
+ },
+ {
+  "topic": "Discover India",
+  "truth": "India's Antarctic station Maitri sits on ice-free rocky ground, giving scientists access to exposed rock for geological study.",
+  "myth": "India's Antarctic station Maitri is built on a floating ice shelf, so its scientists study the ocean directly beneath their feet.",
+  "expect": "unrelated"
+ },
+ {
+  "topic": "Sports",
+  "truth": "Starting blocks give sprinters a fixed, angled surface to push off from at the gun.",
+  "myth": "Starting blocks mainly stop sprinters from slipping on the track at the start.",
+  "expect": "arguable"
+ },
+ {
+  "topic": "India Desi",
+  "truth": "The Kumbh Mela's twelve-year cycle shifts between four sacred river sites across India.",
+  "myth": "The Kumbh Mela's twelve-year cycle is held at the same sacred river site every single time.",
+  "expect": "sensitive"
+ },
+ {
+  "topic": "Karnataka",
+  "truth": "Eight monasteries in Udupi were founded by the philosopher Madhva, who was born to a Brahmin family.",
+  "myth": "Eight monasteries in Udupi were founded by the philosopher Shankara, who was born to a royal family.",
+  "expect": "sensitive"
+ },
+ {
+  "topic": "Sports",
+  "truth": "A cricket ball swings because its raised seam makes air flow differently on each side.",
+  "myth": "A cricket ball swings because the bowler gives it a strong sideways spin with the fingers.",
+  "expect": "fair"
+ },
+ {
+  "topic": "History",
+  "truth": "Einstein failed his first university entrance exam, but his mathematics and physics scores were excellent.",
+  "myth": "Einstein failed mathematics at school and had to retake the subject before he could graduate.",
+  "expect": "fair"
+ },
+ {
+  "topic": "AI and Tech",
+  "truth": "Undersea internet cables carry the vast majority of international data, and satellites handle a tiny share.",
+  "myth": "Undersea internet cables carry a small share of international data, while satellites handle the vast majority.",
+  "expect": "fair"
+ },
+ {
+  "topic": "History",
+  "truth": "Paper was invented in China around two thousand years ago, long before printing reached Europe.",
+  "myth": "Paper was invented in Europe during the Middle Ages, alongside the first printing presses.",
+  "expect": "fair"
+ },
+ {
+  "topic": "Sports",
+  "truth": "A cricket ball swings more when one side is kept shiny and the other side roughened.",
+  "myth": "A cricket ball swings more when both sides are kept equally smooth and polished.",
+  "expect": "fair"
+ },
+ {
+  "topic": "Everyday Science",
+  "truth": "Earth's distance from the Sun is greatest during the northern hemisphere's summer.",
+  "myth": "Earth's distance from the Sun is smallest during the northern hemisphere's summer.",
+  "expect": "fair"
+ },
+ {
+  "topic": "AI and Tech",
+  "truth": "Phone batteries wear out faster when kept fully charged and warm for long periods.",
+  "myth": "Phone batteries wear out faster when kept partly charged and cool for long periods.",
+  "expect": "fair"
+ },
+ {
+  "topic": "History",
+  "truth": "The eruption of Vesuvius buried Pompeii under a layer of ash that preserved the city's streets and buildings.",
+  "myth": "The eruption of Vesuvius buried Pompeii under a river of lava that melted the city's buildings into glass.",
+  "expect": "fair"
+ },
+ {
+  "topic": "Discover India",
+  "truth": "Stepwells like Rani ki Vav were built as public water reservoirs, with carved stairways leading down to the water.",
+  "myth": "Stepwells like Rani ki Vav were built as royal palaces, with carved stairways leading up to the living quarters.",
+  "expect": "fair"
+ },
+ {
+  "topic": "Kannada",
+  "truth": "The Gomateshwara statue at Shravanabelagola was carved from a single block of granite.",
+  "myth": "The Gomateshwara statue at Shravanabelagola was assembled from many separate stone blocks.",
+  "expect": "fair"
+ },
+ {
+  "topic": "Discover India",
+  "truth": "Chillies, potatoes and tomatoes reached Indian cooking only after Europeans arrived in the sixteenth century.",
+  "myth": "Chillies, potatoes and tomatoes were already staple ingredients in Indian cooking for thousands of years.",
+  "expect": "fair"
+ },
+ {
+  "topic": "AI and Tech",
+  "truth": "The World Wide Web was created by Tim Berners-Lee as a system of linked pages accessed over the internet.",
+  "myth": "The World Wide Web was created by Bill Gates as a built-in feature of Microsoft Windows.",
+  "expect": "detail"
+ },
+ {
+  "topic": "Kannada",
+  "truth": "Kambala buffalo races are run by pairs of buffaloes, with the jockey standing on a wooden plank behind them.",
+  "myth": "Kambala buffalo races are run by single buffaloes, with the jockey riding bareback on the animal's back.",
+  "expect": "silly"
+ },
+ {
+  "topic": "India Desi",
+  "truth": "Dholavira's ancient water reservoirs were built from stone and lined with clay to hold rainwater.",
+  "myth": "Dholavira's ancient water reservoirs were dug as open pits that let rainwater soak away into the ground.",
+  "expect": "silly"
+ },
+ {
+  "topic": "Bangalore",
+  "truth": "Nandi Hills served as Tipu Sultan's summer retreat, and he built a fort and palace there.",
+  "myth": "Nandi Hills was a winter hunting lodge that Tipu Sultan visited only for brief campaigns.",
+  "expect": "detail"
+ },
+ {
+  "topic": "Bangalore",
+  "truth": "Bengaluru's old name Bangalore was officially changed to Bengaluru in 2006.",
+  "myth": "Bengaluru's old name Bangalore was officially changed to Bengaluru in 1997.",
+  "expect": "detail"
+ },
+ {
+  "topic": "Karnataka",
+  "truth": "Kittur Chennamma led an armed revolt against British rule in 1824, decades before 1857.",
+  "myth": "Kittur Chennamma led her armed revolt against British rule in 1857, alongside the wider uprising.",
+  "expect": "detail"
+ },
+ {
+  "topic": "Volcanoes",
+  "truth": "At Nevado del Ruiz, fast-moving mudflows called lahars killed most of the twenty-three thousand victims.",
+  "myth": "At Nevado del Ruiz, rivers of molten lava killed most of the twenty-three thousand victims.",
+  "expect": "sensitive"
+ },
+ {
+  "topic": "Kannada",
+  "truth": "Kannada is one of India's classical languages, a status awarded by the national government in 2008.",
+  "myth": "Kannada is a modern regional language with no classical status recognized by the national government.",
+  "expect": "sensitive"
+ },
+ {
+  "topic": "Discover India",
+  "truth": "The giant sundial at Jaipur's Jantar Mantar is accurate to within about two seconds.",
+  "myth": "The giant sundial at Jaipur's Jantar Mantar is accurate only to within about two minutes.",
+  "expect": "detail"
+ }
+]
