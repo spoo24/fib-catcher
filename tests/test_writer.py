@@ -9,9 +9,11 @@ import pytest
 import config
 import graph
 import questions
+import reviewer
 import rounds
 import sarvam
 import server
+import topics
 import usage
 import writer
 from similar import same_subject
@@ -37,6 +39,15 @@ class FakeModels:
         self.models = {}
         self.finish = "stop"
         self.count = 0
+        self.reviews = []  # fair chance of each myth, or an error. Fair once this is empty.
+
+    def review(self, **kwargs):
+        fair = self.reviews.pop(0) if self.reviews else 0.9
+        if isinstance(fair, Exception):
+            raise fair
+        choice = lambda **chances: SimpleNamespace(probabilities=chances)
+        return SimpleNamespace(usage=SimpleNamespace(input_tokens=300), answers={
+            "lie": choice(fair=fair, detail=1 - fair, silly=0), "subject": choice(yes=0.1, no=0.9)})
 
     def ask(self, **kwargs):
         name = kwargs["response_format"]["json_schema"]["name"]
@@ -73,7 +84,8 @@ def pair(animal):
 @pytest.fixture
 def llm(monkeypatch):
     fake = FakeModels()
-    client = SimpleNamespace(chat=SimpleNamespace(completions=fake.ask, completions_v2=fake.ask))
+    client = SimpleNamespace(chat=SimpleNamespace(completions=fake.ask, completions_v2=fake.ask),
+                             decisions=SimpleNamespace(create=fake.review))
     monkeypatch.setattr(sarvam, "get_client", lambda: client)
     monkeypatch.setattr(config, "ROUND_SOURCE", "ai")
     monkeypatch.setattr(config, "STATEMENTS_PER_ROUND", 3)
@@ -104,6 +116,50 @@ def test_question_is_dropped_after_too_many_tries(llm):
     assert len(llm.prompts["question"]) == 2
     assert rounds.bank("Sports") == []
     assert len(rounds.CHECKS_FILE.read_text().splitlines()) == 2
+
+
+def test_unfair_myth_is_written_again_with_advice(llm):
+    llm.reviews += [0.1]
+    question = questions.make_question("Sports", "chess", 1, [])
+    retry = llm.prompts["question"][1]
+    assert "The otter myth." in retry and reviewer.ADVICE["detail"] in retry
+    assert question["myth"] != "The otter myth."
+
+
+def test_unfair_myth_is_dropped_if_the_second_try_is_no_better(llm):
+    llm.reviews += [0.1, 0.1]
+    assert questions.make_question("Sports", "chess", 1, []) is None
+    assert rounds.bank("Sports") == []
+
+
+def test_question_is_played_but_not_saved_if_the_reviewer_fails(llm):
+    llm.reviews += [RuntimeError("busy")]
+    assert questions.make_question("Sports", "chess", 1, [])
+    assert rounds.bank("Sports") == []
+
+
+def test_card_gets_new_subjects_that_it_does_not_have(llm):
+    old = topics.TOPICS["Sports"]["subjects"][0]
+    llm.replies["subjects"] += [{"subjects": [old, *(f"{animal} racing" for animal in ANIMALS[:8])]}]
+    stock = questions.Stock("match", "Sports", topics.TOPICS["Sports"]["subjects"])
+    stock._find_subjects()
+    assert old in llm.prompts["subjects"][0]  # so it is asked for others
+    assert stock.subjects.count(old) == 1
+    assert "otter racing" in stock.subjects
+
+
+def test_new_subjects_come_before_those_played_lately(llm):
+    own = topics.TOPICS["Sports"]["subjects"]
+    rounds.save_ai_round("Sports", 1, [{"truth": s, "subject": s} for s in own])
+    llm.replies["subjects"] += [{"subjects": [f"{animal} racing" for animal in ANIMALS[:8]]}]
+    stock = questions.Stock("match", "Sports", own)
+    stock._find_subjects()
+    assert all(subject.endswith("racing") for subject in stock.subjects[:8])
+
+
+def test_card_still_works_if_new_subjects_fail(llm):
+    llm.replies["subjects"] += [RuntimeError("busy")]
+    assert len(start("Sports")["statement"]) > 0
 
 
 def test_checker_sees_one_sentence_at_a_time(llm):
@@ -342,8 +398,11 @@ def test_match_ends_with_its_total_cost(llm, monkeypatch):
     view = play_match("AI and Tech", lambda is_lie: False)
     steps = {step["step"]: step["calls"] for step in view["usage"]["steps"]}
     # The unusable first reply is still paid for.
-    assert steps == {"question": questions.FIRST_BATCH + 1, "checker": questions.FIRST_BATCH * 2}
-    assert view["usage"]["cost"] == pytest.approx(sum(steps.values()) * CALL_COST)
+    assert steps == {"question": questions.FIRST_BATCH + 1, "checker": questions.FIRST_BATCH * 2,
+                     "reviewer": questions.FIRST_BATCH, "subjects": 1}
+    reviews = questions.FIRST_BATCH * 300 * 4 / 1_000_000
+    calls = sum(steps.values()) - questions.FIRST_BATCH
+    assert view["usage"]["cost"] == pytest.approx(calls * CALL_COST + reviews)
     saved = [json.loads(line) for line in usage.USAGE_FILE.read_text().splitlines()]
     assert len(saved) == sum(steps.values()) and saved[0]["match"] == view["match_id"]
 
