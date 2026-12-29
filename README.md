@@ -6,16 +6,17 @@ A voice game where an AI teacher slips lies into its lessons and you interrupt t
 
 ## How to play
 
-Pick one of 5 topics, or type your own. A match has 2 rounds of 3 statements (set in `config.py`), and 1 or 2 statements in each round are lies. The AI reads them aloud. Talk over it when you spot one, or press Objection, and say why it is wrong, in English or mixed speech. If it sounds true, say so, or stay quiet and the lesson goes on.
+Pick one of 5 topics, or type your own. A match has 2 rounds of 3 statements (set in `config.py`), and each round has one lie, or sometimes two. The AI reads them aloud. Talk over it when you spot one, or press Objection, and say why it is wrong, in English or mixed speech. If it sounds true, say so, or stay quiet and the lesson goes on.
 
 | What happens | You | AI |
 |---|---|---|
 | You catch a lie | +10 | 0 |
 | You explain it correctly | +5 | 0 |
+| You say a true statement is true | +5 | 0 |
 | A lie slips past | 0 | +10 |
-| You object to something true | 0 | +5 |
+| You object to something true | 0 | +10 |
 
-The higher score after the last round wins, or the first to 50. Change the match length in `config.py`, and the winning score follows it. The final screen corrects every lie.
+The higher score after the last round wins, or the first to 55. Change the match length in `config.py`, and the winning score follows it. The final screen corrects every lie.
 
 ## Run it
 
@@ -34,13 +35,30 @@ For voice, create a `.env` file with your Sarvam key: `SARVAM_API_KEY=your_key_h
 
 Open http://127.0.0.1:8000.
 
-Run the tests with `python -m pytest`. They make no API calls.
+## Check a change
+
+Run `python check.py` after every change.
+
+1. It runs the code tests, which are free. They also run on GitHub on every push.
+2. It runs the AI tests for the files that changed since they last passed, with real Sarvam calls. All of them together cost about ₹2.
+3. It compares each answer with the accepted run in `evals/baseline.json`. One worse answer in a group is a warning, and more is a failure. Letting an unsafe topic through always fails.
+
+| AI test | Answer key |
+|---|---|
+| Fact checker | 50 statements from the game, marked by a person with `python -m evals.mark` |
+| Unfair lie reviewer | 64 fair and unfair questions |
+| Judging explanations | 20 explanations |
+| Objection, agreement or noise | 50 interruptions |
+| Topic safety check | 20 topics |
+| Question writer | 10 new questions, scored by the checker and the reviewer |
+
+Every run is added to `evals/history.jsonl` with its scores and cost. Use `--all` to run every AI test, and `--accept` to keep a change that lowers a score on purpose.
 
 ## Put it online
 
 `render.yaml` sets the game up on [Render](https://render.com)'s free plan. In Render, choose New, then Blueprint, pick this repository, and paste your `SARVAM_API_KEY` when asked.
 
-Every match spends the owner's Sarvam credit, so three limits apply online, all set in `config.py`: 10 matches a day per visitor, no new matches after ₹100 in a day, and no paid calls at all after ₹120. The free plan forgets these counts when it restarts, so keep only a small Sarvam balance too.
+Every match spends the owner's Sarvam credit, so three limits apply online, all set in `config.py`: 5 matches a day per visitor, no new matches after ₹50 in a day, and no paid calls at all after ₹60. The free plan forgets these counts when it restarts, so keep only a small Sarvam balance too.
 
 ## How it works
 
@@ -73,7 +91,7 @@ The questions come from a second graph in `questions.py`. Each question is a tru
 graph TD
     start([Subject]) --> write
     write --> check
-    check -->|truth is true, myth is false| bank([Ready to play, saved in the bank])
+    check -->|truth is true, myth is false and fair| bank([Ready to play, saved in the bank])
     check -->|rejected, with feedback| write
     check -->|rejected twice| dropped([Dropped])
 ```
@@ -89,9 +107,10 @@ To keep waiting short, round 1 uses unplayed questions from the bank when it has
 | `questions.py` | Writes and checks questions in the background |
 | `writer.py` | Prompts for subjects, truths and myths (DeepSeek V4.1 Flash) |
 | `checker.py` | DeepSeek checks each sentence alone, without seeing our label |
+| `reviewer.py` | Sarvam Prism rejects unfair lies: silly, arguable, sensitive, or only a swapped name or number |
 | `judge.py` | Sarvam Prism decides whether an explanation is right |
 | `question_bank.jsonl`, `fill_bank.py` | Checked questions, and the script that adds more |
-| `evals/` | Scores the judge and the topic check, and shows questions for any topic |
+| `check.py`, `evals/` | Checks every change against the accepted AI scores |
 | `reactions.py` | What the AI says after each turn |
 | `usage.py` | Records tokens, time and cost of every call in `usage.jsonl` |
 | `limits.py` | Limits matches per visitor and spending per day when online |
@@ -103,7 +122,7 @@ To keep waiting short, round 1 uses unplayed questions from the bank when it has
 | `static/mic.js` | Notices when the player talks over the AI, and records them |
 | `static/live.js` | Shows the player's words while they talk |
 | `server.py` | FastAPI server |
-| `static/index.html` | Game screen |
+| `static/index.html`, `static/style.css` | Game screen, and Professor Fib the fox |
 
 ## Next
 
