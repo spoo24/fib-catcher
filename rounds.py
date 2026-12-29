@@ -94,6 +94,15 @@ def save_question(topic, question):
     _append(BANK_FILE, {"topic": topic, **question})
 
 
+
+def remove_question(myth):
+    """Take a question out of the bank, such as one that players found unfair."""
+    kept = [question for question in _read(BANK_FILE) if question["myth"] != myth]
+    with _lock:
+        BANK_FILE.write_bytes(b"".join(
+            json.dumps(question, ensure_ascii=False).encode() + b"\n" for question in kept))
+
+
 def topics():
     return sorted({r["topic"] for r in ROUNDS})
 

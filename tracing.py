@@ -35,6 +35,16 @@ def thread(match_id):
         yield
 
 
+
+def unfair(match_id, topic, lie, reason, note=""):
+    """Record that a player found this lie unfair. `python -m evals.unfair` reads these back."""
+    if ON:
+        with thread(match_id), langsmith.trace("unfair", inputs={
+                "topic": topic, "truth": lie["truth"], "myth": lie["text"],
+                "reason": reason, "note": note}):
+            pass
+
+
 @contextmanager
 def model_call(step, model, sent):
     """Trace one call. Yields a function that takes the finished call and the model's reply."""

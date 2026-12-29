@@ -65,6 +65,7 @@ async def lifespan(app):
 app = FastAPI(title="Fib Catcher", lifespan=lifespan)
 # One request at a time per match, so a double click cannot score twice.
 locks = defaultdict(threading.Lock)
+flagged = defaultdict(set)  # match id -> the lies its player called unfair
 
 
 class NewMatch(BaseModel):
@@ -76,6 +77,12 @@ class Turn(BaseModel):
     objected: bool
     agreed: bool = False  # the player said it is true. False if they said nothing.
     explanation: str = Field(default="", max_length=1000)
+
+
+class Unfair(BaseModel):
+    lie: int = Field(ge=0)  # its place in the list on the final screen
+    reason: Literal["facts", "arguable", "detail", "silly", "sensitive", "other"]
+    note: str = Field(default="", max_length=200)  # the player's own words
 
 
 def public_view(match_id, state):
@@ -144,8 +151,14 @@ def style():
                         media_type="text/css", headers={"Cache-Control": "no-cache"})
 
 
+@app.get("/share.png")
+def share_picture():
+    """The picture shown under the link when someone shares the game."""
+    return FileResponse(Path(__file__).parent / "static" / "share.png", media_type="image/png")
+
+
 @app.get("/{name}.js")
-def script(name: Literal["mic", "live"]):
+def script(name: Literal["mic", "live", "samples", "share"]):
     return FileResponse(Path(__file__).parent / "static" / f"{name}.js",
                         media_type="text/javascript", headers={"Cache-Control": "no-cache"})
 
@@ -176,6 +189,7 @@ def new_match(body: NewMatch, request: Request):
         raise HTTPException(429, refused)
     for old in graph.forget_old_matches():
         locks.pop(old, None)
+        flagged.pop(old, None)
     match_id = uuid.uuid4().hex
     name, subjects = choose_topic(match_id, " ".join(body.topic.split()))
     return public_view(match_id, graph.start_match(match_id, name, subjects))
@@ -267,6 +281,19 @@ def get_match(match_id: str):
         log.info("match %s total: %d calls, %d tokens, Rs %.2f without GST",
                  match_id[:8], total["calls"], total["tokens"], total["cost"])
     return view
+
+
+@app.post("/api/matches/{match_id}/unfair")
+def flag_unfair(match_id: str, body: Unfair):
+    """A player says a lie was unfair. Each lie counts once per match."""
+    state = graph.get_state(match_id)
+    if "result" not in state or body.lie >= len(state["lies"]):
+        raise HTTPException(404, "That lie was not found.")
+    with locks[match_id]:
+        if body.lie not in flagged[match_id]:
+            flagged[match_id].add(body.lie)
+            tracing.unfair(match_id, state["topic"], state["lies"][body.lie], body.reason, body.note)
+    return {"ok": True}
 
 
 @app.get("/api/matches/{match_id}/reaction")

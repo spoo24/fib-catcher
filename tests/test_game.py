@@ -196,3 +196,10 @@ def test_usage_can_be_hidden(monkeypatch, shown):
     view = play_match("Everyday Science", lambda is_lie: False)
     final = client.get(f"/api/matches/{view['match_id']}").json()
     assert ("usage" in final) == shown
+
+
+def test_shared_link_has_a_preview():
+    page = client.get("/").text
+    assert 'property="og:title"' in page and "/share.png" in page
+    picture = client.get("/share.png")
+    assert picture.headers["content-type"] == "image/png" and picture.content.startswith(b"\x89PNG")

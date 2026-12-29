@@ -382,5 +382,17 @@
   "truth": "The giant sundial at Jaipur's Jantar Mantar is accurate to within about two seconds.",
   "myth": "The giant sundial at Jaipur's Jantar Mantar is accurate only to within about two minutes.",
   "expect": "detail"
+ },
+ {
+  "topic": "AI and Tech",
+  "truth": "Incognito mode mainly stops your browser saving your history. Your internet provider can still see which sites you connect to.",
+  "myth": "Incognito mode hides the sites you visit from your internet provider.",
+  "expect": "fair"
+ },
+ {
+  "topic": "AI and Tech",
+  "truth": "RAG adds the documents it finds to the prompt. The model is not retrained.",
+  "myth": "RAG works by retraining the model on the documents it finds before it answers.",
+  "expect": "fair"
  }
 ]
