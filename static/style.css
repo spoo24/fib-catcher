@@ -81,6 +81,12 @@ form.card input { min-width: 0; width: 100%; font: inherit; font-size: 16px; pad
                   border: 2px solid var(--ink); border-radius: 10px; background: #fff; }
 form.card button { padding: 8px 14px; font-size: 17px; box-shadow: none; }
 
+#sample-text { margin: 10px 0 0; font-size: 20px; }
+#sample .row { margin-top: 12px; }
+#sample button { padding: 8px 18px; font-size: 18px; }
+#sample-answer { margin: 10px 0 0; font-weight: 600; }
+#sample-answer:empty { display: none; }
+
 /* Match */
 .scores { display: grid; grid-template-columns: 1fr auto 1fr; gap: 14px; align-items: center; }
 .plate { position: relative; padding: 6px 18px; border-radius: 14px; color: #fff; background: var(--teal);
@@ -129,6 +135,20 @@ textarea { width: 100%; font: inherit; padding: 10px; border: 3px solid var(--in
 .stamp { grid-row: span 2; align-self: center; justify-self: start; padding: 2px 10px; font: 700 18px var(--show);
          border: 3px solid; border-radius: 8px; transform: rotate(-6deg); color: #b01d1d; }
 .stamp.caught { color: var(--teal); }
+.finale-row { justify-content: flex-start; }
+#share-menu { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+#share-menu svg { width: 19px; height: 19px; flex: none; }
+#share-menu > * { display: flex; align-items: center; gap: 8px; padding: 6px 15px; font: 600 16px/1.4 system-ui, sans-serif; color: var(--ink); text-decoration: none;
+                  border: 2px solid var(--ink); border-radius: 999px; background: var(--cream); box-shadow: none; }
+#share-menu a:focus-visible { outline: 4px solid #58a6ff; outline-offset: 3px; }
+#share-menu a:hover, #share-menu button:hover { background: var(--sun); }
+.unfair { grid-column: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px;
+          font-size: 15px; color: var(--quiet); }
+.unfair span { flex-basis: 100%; }
+.unfair form { display: flex; gap: 8px; width: 100%; max-width: 460px; }
+.unfair input { flex: 1; min-width: 0; font: inherit; font-size: 16px; padding: 6px 10px; border: 2px solid var(--ink); border-radius: 10px; }
+.unfair button { padding: 5px 13px; font: 400 15px/1.4 system-ui, sans-serif; border-width: 2px; box-shadow: none; }
+.unfair .link { padding: 2px 0; border: 0; background: none; color: inherit; text-decoration: underline; }
 
 .foot { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 28px; margin-top: 16px; }
 .foot p { margin: 0; text-align: center; }
@@ -217,6 +237,7 @@ textarea { width: 100%; font: inherit; padding: 10px; border: 3px solid var(--in
   #result { font-size: 40px; }
   #lies li { grid-template-columns: 1fr; }
   .stamp { grid-row: auto; }
+  .unfair { grid-column: 1; }
 }
 
 @media (prefers-reduced-motion: reduce) {

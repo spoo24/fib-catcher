@@ -1,11 +1,16 @@
 import importlib
+import json
+from types import SimpleNamespace
 
 import langsmith
 import pytest
 
 import config
+import reviewer
+import rounds
 import tracing
 import usage
+from evals import unfair
 from tests.test_game import client
 from tests.test_writer import llm, play_match  # noqa: F401 (llm is a fixture)
 
@@ -49,6 +54,54 @@ def test_match_is_traced_with_prompts_and_replies(llm, runs, monkeypatch):  # no
 def test_players_are_told_when_a_record_is_kept(monkeypatch, on):
     monkeypatch.setattr(tracing, "ON", on)
     assert client.get("/api/setup").json()["recorded"] is on
+
+
+def test_player_can_call_a_lie_unfair_once(llm, runs, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(config, "MAX_ROUNDS", 1)
+    view = play_match("AI and Tech", lambda is_lie: False)
+    url = f"/api/matches/{view['match_id']}/unfair"
+    said = {"lie": 0, "reason": "other", "note": "Both are right"}
+    for _ in range(2):  # a second click changes nothing
+        assert client.post(url, json=said).status_code == 200
+    sent, = [run for run in runs.values() if run["name"] == "unfair"]
+    assert sent["inputs"] == {"topic": "AI and Tech", "truth": view["lies"][0]["truth"],
+                              "myth": view["lies"][0]["text"],
+                              "reason": "other", "note": "Both are right"}
+    assert sent["extra"]["metadata"]["thread_id"] == view["match_id"]
+    assert client.post(url, json={"lie": 9, "reason": "silly"}).status_code == 404
+    assert client.post(url, json={"lie": 0, "reason": "made up"}).status_code == 422
+    assert client.post("/api/matches/none/unfair", json=said).status_code == 404
+
+
+def test_lies_cannot_be_flagged_before_the_match_ends():
+    view = client.post("/api/matches", json={"topic": "AI and Tech"}).json()
+    said = {"lie": 0, "reason": "silly"}
+    assert client.post(f"/api/matches/{view['match_id']}/unfair", json=said).status_code == 404
+
+
+def test_flags_are_grouped_with_what_players_said(monkeypatch):
+    assert set(unfair.MEANINGS) == {reviewer.FAIR, *reviewer.ADVICE, unfair.FACTS}
+    sent = [{"myth": "a", "reason": "silly", "note": ""}, {"myth": "b", "reason": "facts", "note": ""},
+            {"myth": "b", "reason": "other", "note": "It is true"}, {"myth": "b"}]
+    fake = SimpleNamespace(list_runs=lambda **_: [SimpleNamespace(inputs=item) for item in sent])
+    monkeypatch.setattr(langsmith, "Client", lambda: fake)
+    assert [(q["myth"], why) for q, why in unfair.flagged()] == [
+        ("b", ["facts", "It is true", "no reason"]), ("a", ["silly"])]
+
+
+@pytest.mark.parametrize("answer, cases, left", [
+    ("silly", ["silly"], ["other"]), ("fair", ["fair"], ["myth", "other"]),
+    (unfair.FACTS, [], ["other"])])
+def test_decision_on_a_flagged_lie(monkeypatch, tmp_path, answer, cases, left):
+    monkeypatch.setattr(unfair, "CASES_FILE", tmp_path / "cases.json")
+    monkeypatch.setattr(unfair, "DONE_FILE", tmp_path / "done.json")
+    question = {"topic": "Sports", "truth": "truth", "myth": "myth"}
+    rounds.BANK_FILE.write_text("".join(
+        json.dumps({**question, "myth": myth}) + "\n" for myth in ("myth", "other")))
+    unfair.decide(question, answer)
+    assert [case["expect"] for case in unfair._load(unfair.CASES_FILE)] == cases
+    assert [q["myth"] for q in rounds.bank("Sports")] == left
+    assert unfair._load(unfair.DONE_FILE) == ["myth"]
 
 
 def test_failed_call_is_traced_with_its_error(runs):
