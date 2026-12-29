@@ -131,3 +131,25 @@ def test_every_clip_of_a_round_is_prepared_early(monkeypatch):
     assert prepared[0] == view["statement"] and len(prepared) > view["statement_count"]
     state = graph.get_state(view["match_id"])
     assert {s["truth"] for s in state["statements"] if s["is_lie"]} <= set(prepared)
+
+
+def test_match_ends_with_a_spoken_summary(match, sarvam, monkeypatch):
+    monkeypatch.setattr(config, "MAX_ROUNDS", 1)
+    assert client.get(f"{match}/closing").status_code == 404  # not over yet
+    view = {"over": False, "turn": 0}
+    while not view["over"]:
+        view = client.post(f"{match}/turns", json={"turn": view["turn"], "objected": False}).json()
+    assert view["closing"] == reactions.closing(view["result"], view["lies"])
+    assert client.get(f"{match}/closing").status_code == 200
+    assert view["closing"] in [call.get("text") for call in sarvam]
+
+
+@pytest.mark.parametrize("shown, said", [
+    ("Wi-Fi's name means nothing.", "Wifi's name means nothing."),
+    ("GPUs and LEDs, but not a GPU.", "G.P.U.s and LEDs, but not a GPU."),
+    ("It began in 2008.", "It began in two thousand and eight."),
+    ("CAPTCHAs cost $12,008 in 2000 and 1908.", "CAPTCHAs cost $12,008 in 2000 and 1908."),
+])
+def test_hard_words_are_respelled_for_the_voice(sarvam, shown, said):
+    voice.speak(shown)
+    assert sarvam[-1]["text"] == said

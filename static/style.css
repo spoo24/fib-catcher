@@ -117,9 +117,19 @@ form.card button { padding: 8px 14px; font-size: 17px; box-shadow: none; }
 #status { margin: auto 0 0; padding-top: 12px; font-size: 16px; }
 .words span { opacity: 0; transition: opacity .15s; }
 .words span.shown { opacity: 1; }
-#said { width: fit-content; max-width: 85%; min-height: 46px; margin: 12px 0 0 auto; font-size: 20px; color: #fff; }
-#said:not(:empty) { padding: 8px 18px; border-radius: 20px 20px 4px 20px; background: var(--teal); }
-#said:not(:empty)::before { content: "You: "; font-weight: 700; }
+/* The player: a bubble like the fox's, facing the other way. It only shows while there are words. */
+.you { display: grid; grid-template-columns: 1fr 92px; gap: 24px; align-items: center; padding-top: 10px; }
+.you-bubble { position: relative; justify-self: end; animation: arrive .2s ease-out; padding: 10px 20px; border: 3px solid var(--ink);
+              border-radius: 22px; background: var(--cream); color: var(--ink); }
+.you-bubble:not(:has(p:not(:empty))) { display: none; }
+.you-bubble::after { content: ""; position: absolute; right: -13px; top: calc(50% - 10px); width: 20px; height: 20px;
+                     background: inherit; border: solid var(--ink); border-width: 3px 3px 0 0; transform: rotate(45deg); }
+.you-bubble p { margin: 0; overflow-wrap: anywhere; }
+.you-bubble .muted { color: var(--quiet); }
+#said { font: 600 21px/1.35 var(--show); }
+#said:not(:empty) + #hearing { display: none; }  /* the words take its place */
+.you svg { grid-column: 2; width: 100%; overflow: visible; }
+.you text { font: 800 12px var(--show); fill: var(--sun); }
 #controls { min-height: 184px; }  /* so nothing below jumps when the buttons go */
 #recorder { text-align: center; margin-top: 16px; }
 #explain { margin-top: 16px; }
@@ -128,7 +138,8 @@ textarea { width: 100%; font: inherit; padding: 10px; border: 3px solid var(--in
 /* End */
 .finale { display: grid; grid-template-columns: 230px 1fr; gap: 24px; align-items: center; }
 #result { font-size: 60px; font-weight: 800; }
-#final { margin: 8px 0 18px; font: 600 24px var(--show); }
+#final { margin: 8px 0; font: 600 24px var(--show); }
+#closing { margin: 0 0 18px; font-size: 20px; color: var(--sun); }
 #lies { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
 #lies li { display: grid; grid-template-columns: 92px 1fr; gap: 2px 16px; padding: 14px 18px;
            border: 3px solid var(--ink); border-radius: 16px; background: var(--cream); }
@@ -185,6 +196,7 @@ textarea { width: 100%; font: inherit; padding: 10px; border: 3px solid var(--in
 #fox[data-mood="caught"] .tail { animation: none; }
 #fox[data-mood="smug"] .tail { animation-duration: .45s; }
 
+@keyframes arrive { from { opacity: 0; transform: translateY(10px); } }
 @keyframes talk { from { transform: scaleY(.25); } to { transform: scaleY(1); } }
 @keyframes nod { from { transform: rotate(-2deg); } to { transform: rotate(3deg); } }
 @keyframes wag { from { transform: rotate(-5deg); } to { transform: rotate(6deg); } }
@@ -201,7 +213,7 @@ textarea { width: 100%; font: inherit; padding: 10px; border: 3px solid var(--in
   .bubble::before { top: 70px; }
   #statement { font-size: 26px; }
   #progress { margin: 8px 0 4px; }
-  #said { margin-top: 6px; }
+  .you { padding-top: 6px; }
   .row { margin-top: 10px; }
   #object, #next { width: 108px; height: 108px; font-size: 18px; }
   #controls { min-height: 142px; }
@@ -228,6 +240,9 @@ textarea { width: 100%; font: inherit; padding: 10px; border: 3px solid var(--in
   .bubble { min-height: 170px; padding: 14px 18px; }
   #object, #next { width: 100px; height: 100px; font-size: 17px; }
   #controls { min-height: 134px; }
+  .you { grid-template-columns: 1fr 72px; gap: 18px; }
+  .you-bubble { padding: 8px 14px; }
+  #said { font-size: 18px; }
   .foot { margin-top: 10px; font-size: 15px; }
   .bubble::before { left: calc(50% - 12px); top: -15px; border-width: 3px 0 0 3px; }
   #statement { font-size: 23px; }

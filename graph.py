@@ -59,6 +59,7 @@ class MatchState(TypedDict, total=False):
     last: dict          # result of the previous statement
     lies: list          # every lie so far, for the final screen
     result: str         # "player", "ai" or "draw" once the match is over
+    closing: str        # how the AI sums up the match
 
 
 def wait_for_round(state):
@@ -174,7 +175,8 @@ def adapt(state):
 
 def finish(state):
     _stocks.pop(state["match_id"], None)
-    return {"result": game.winner(state["player_score"], state["ai_score"])}
+    result = game.winner(state["player_score"], state["ai_score"])
+    return {"result": result, "closing": reactions.closing(result, state["lies"])}
 
 
 def after_wait(state):

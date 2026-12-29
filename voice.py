@@ -3,6 +3,7 @@
 import asyncio
 import base64
 import hashlib
+import re
 import threading
 from collections import defaultdict
 from pathlib import Path
@@ -16,6 +17,14 @@ TTS_MODEL = "bulbul:v4-flash"
 SPEAKER = "aparna_en_edtech"
 STT_MODEL = "saaras:v4"
 
+DIGITS = "zero one two three four five six seven eight nine".split()
+# What Bulbul reads out wrongly, and a spelling it says well. The screen keeps the real one.
+SAY_AS = [
+    (r"\bWi-Fi\b", "Wifi"),  # it often spelled out "W, I, F, I"
+    (r"\bGPUs\b", "G.P.U.s"),  # it ended in the letter S. This does not help LEDs or URLs.
+    (r"\b200([1-9])\b", lambda m: f"two thousand and {DIGITS[int(m[1])]}"),  # years such as 2008
+]
+
 # Clips are saved and reused, so each statement is paid for once.
 AUDIO_DIR = Path(__file__).parent / "audio"
 # The opening lines and catchphrases never change, so their clips come with the code.
@@ -23,8 +32,15 @@ LINES_DIR = Path(__file__).parent / "lines"
 _speak_locks = defaultdict(threading.Lock)  # one per clip, so it is never made twice
 
 
+def spoken(text):
+    for pattern, spelling in SAY_AS:
+        text = re.sub(pattern, spelling, text)
+    return text
+
+
 def speak(text):
     """Return the path of an mp3 of the text, creating it if it is not saved yet."""
+    text = spoken(text)
     name = hashlib.sha256(f"{TTS_MODEL}|{SPEAKER}|{text}".encode()).hexdigest()[:24]
     if (LINES_DIR / f"{name}.mp3").exists():
         return LINES_DIR / f"{name}.mp3"

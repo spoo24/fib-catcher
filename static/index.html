@@ -123,7 +123,39 @@
         <p id="status" class="muted" aria-live="polite"></p>
       </div>
     </div>
-    <p id="said"></p>
+    <!-- The player's words. The bubble only shows while there is something to say. -->
+    <div class="you">
+      <div class="you-bubble">
+        <p id="said"></p>
+        <p id="hearing" class="muted" aria-live="polite"></p>
+      </div>
+      <svg viewBox="12 14 104 112" aria-hidden="true">
+        <path d="M22 112q0-25 38-25t38 25z" fill="#c79a68"/>
+        <path d="M50 88l10 13 10-13z" fill="#fff9ec"/>
+        <path d="M50 88l-9 7 12 13 7-7zM70 88l9 7-12 13-7-7z" fill="#a2764a"/>
+        <circle cx="31.5" cy="67" r="5" fill="#c68a5c"/><circle cx="88.5" cy="67" r="5" fill="#c68a5c"/>
+        <path d="M32 58q0-26 28-26t28 26q0 36-28 36T32 58z" fill="#c68a5c"/>
+        <path d="M30 62q-2-24 8-28h44q10 4 8 28l-5-10H35z" fill="#2b1b2e"/>
+        <g fill="#ff7f6a" opacity=".45"><ellipse cx="41" cy="76" rx="5" ry="3.2"/><ellipse cx="79" cy="76" rx="5" ry="3.2"/></g>
+        <g fill="#22183a"><ellipse cx="47" cy="68" rx="5" ry="6.5"/><ellipse cx="73" cy="68" rx="5" ry="6.5"/></g>
+        <g fill="#fff"><circle cx="48.8" cy="65.8" r="1.9"/><circle cx="74.8" cy="65.8" r="1.9"/></g>
+        <g fill="none" stroke="#22183a" stroke-width="2.7" stroke-linecap="round">
+          <path d="M41 59q6-4 11-1M68 58q6-3 11 1M52 81q8 7 16 0"/><path d="M58 74q2 2.5 4 0" opacity=".5"/>
+        </g>
+        <path d="M33 45q0-31 15-32 6 0 12 4 6-4 12-4 15 1 15 32z" fill="#c79a68"/>
+        <path d="M33 37q27 7 54 0v9q-27 7-54 0z" fill="#5b3b25"/>
+        <path d="M14 45q46 13 92 0-6 13-46 13T14 45z" fill="#93663f"/>
+        <!-- One big eye behind the magnifying glass, held up in a hand -->
+        <path d="M84 113q-1-17 9-17 9 0 9 17z" fill="#a2764a"/>
+        <path d="M83 78l11 13" stroke="#ffc53a" stroke-width="6" stroke-linecap="round"/>
+        <circle cx="94" cy="94" r="7" fill="#c68a5c"/>
+        <circle cx="73" cy="68" r="14.5" fill="#d9f4ff" stroke="#22183a" stroke-width="4"/>
+        <ellipse cx="73" cy="68.5" rx="8" ry="10" fill="#22183a"/><circle cx="75.8" cy="64.8" r="2.9" fill="#fff"/>
+        <path d="M64 65q2-5 6-6" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>
+        <rect x="20" y="107" width="80" height="17" rx="4" fill="#22183a" stroke="#ffc53a" stroke-width="2.5"/>
+        <text x="60" y="120" text-anchor="middle">YOU</text>
+      </svg>
+    </div>
     <div id="controls">
     <div id="choices" class="row">
       <button id="object" class="danger">Objection!</button>
@@ -157,9 +189,10 @@
       <div>
         <h1 id="result"></h1>
         <p id="final"></p>
+        <p id="closing"></p>
         <div class="row finale-row">
           <button id="again" class="danger">Play again</button>
-          <button id="share" aria-expanded="false" aria-controls="share-menu">Tell a friend</button>
+          <button id="share" aria-expanded="false" aria-controls="share-menu">Share this game</button>
         </div>
         <div id="share-menu" hidden></div>
       </div>
@@ -309,6 +342,7 @@ function stopAll() {
   live = null;
   if (!$("voice").checked) mic.close();
   $("status").textContent = "";
+  $("hearing").textContent = "";
 }
 
 // Plays one clip to the end. Rejects if it cannot be played.
@@ -455,7 +489,8 @@ const mic = new Mic({
     byVoice = true;
     panel("recorder");
     mood("listening");
-    $("status").textContent = "Listening...";
+    $("status").textContent = "";
+    $("hearing").textContent = "Listening...";
     startLive();
   },
   onSound: (samples) => live?.send(samples),
@@ -528,16 +563,17 @@ async function startObjection() {
   panel("recorder");
   mood("listening");
   $("done").hidden = true;
-  $("status").textContent = "Starting the microphone...";
+  $("hearing").textContent = "Starting the microphone...";
   try {
     await mic.open();
     if (id !== clip) return;
     startLive();
     mic.record();
     $("done").hidden = false;
-    $("status").textContent = "Listening...";
+    $("hearing").textContent = "Listening...";
   } catch {
     if (id !== clip) return;
+    $("hearing").textContent = "";
     panel("explain");
     $("status").textContent = "No microphone available. Type your reason instead.";
   }
@@ -668,6 +704,8 @@ function renderEnd(view) {
   $("result").textContent =
     { player: "You win!", ai: "Professor Fib wins!", draw: "It's a draw" }[view.result];
   $("final").textContent = `You ${view.player_score}, Professor Fib ${view.ai_score}`;
+  $("closing").textContent = `"${view.closing}"`;
+  playClip(`/api/matches/${view.match_id}/closing`, clip).catch(() => {});  // it can still be read
   $("lies").replaceChildren(...view.lies.map((lie, number) => {
     const item = document.createElement("li");
     const stamp = document.createElement("span");
@@ -859,7 +897,7 @@ $("sample-next").onclick = () => { mood("idle"); nextSample(); };
 nextSample();
 $("share").onclick = () => toggleShare();
 fillShareMenu($("share-menu"));
-$("again").onclick = () => { mood("idle"); show("start"); };
+$("again").onclick = () => { stopAll(); mood("idle"); show("start"); };
 $("own").onsubmit = (event) => {
   event.preventDefault();
   const topic = $("own-topic").value.trim();

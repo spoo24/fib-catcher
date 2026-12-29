@@ -1,4 +1,4 @@
-// The "Tell a friend" menu. App logos are from Simple Icons (simpleicons.org).
+// The "Share this game" menu. App logos are from Simple Icons (simpleicons.org).
 
 const GAME_LINK = "https://fib-catcher.onrender.com/";
 // No emoji: some apps show them as question marks.

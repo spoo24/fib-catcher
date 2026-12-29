@@ -104,6 +104,7 @@ def public_view(match_id, state):
     if over:
         view["result"] = state["result"]
         view["lies"] = state["lies"]
+        view["closing"] = state["closing"]
         if config.SHOW_USAGE:
             view["usage"] = usage.summary(match_id)
     elif graph.waiting_at(match_id) == "wait_for_round":
@@ -268,6 +269,8 @@ def play_turn(match_id: str, body: Turn):
     with locks[match_id]:
         current_state(match_id, body.turn)
         state = graph.take_turn(match_id, body.objected, body.explanation, body.agreed)
+    if "closing" in state:  # voice it while the last reaction plays
+        questions.in_background(prepare_clip, match_id, state["closing"])
     return public_view(match_id, state)
 
 
@@ -309,6 +312,15 @@ def reaction_audio(match_id: str, turn: int, part: int = Query(ge=0)):
         raise HTTPException(409, "There is nothing to say for that turn.")
     path = call_voice(match_id, voice.speak, lines[part])
     return FileResponse(path, media_type="audio/mpeg")
+
+
+@app.get("/api/matches/{match_id}/closing")
+def closing_audio(match_id: str):
+    """How the AI sums up a finished match."""
+    state = graph.get_state(match_id)
+    if "closing" not in state:
+        raise HTTPException(404, "That match is not over.")
+    return FileResponse(call_voice(match_id, voice.speak, state["closing"]), media_type="audio/mpeg")
 
 
 @app.get("/api/matches/{match_id}/audio")
