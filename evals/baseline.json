@@ -1,6 +1,6 @@
 {
  "reviewer": {
-  "files": "5d0a6325dce1a362",
+  "files": "14c1f898b30f85a7",
   "cases": {
    "Noise-cancelling headphones rely on thick foam padding to physically block sound waves from reaching your ears.": true,
    "QR codes stop working the moment any part of their pattern is damaged or covered.": true,
@@ -65,7 +65,9 @@
    "Kittur Chennamma led her armed revolt against British rule in 1857, alongside the wider uprising.": true,
    "At Nevado del Ruiz, rivers of molten lava killed most of the twenty-three thousand victims.": true,
    "Kannada is a modern regional language with no classical status recognized by the national government.": false,
-   "The giant sundial at Jaipur's Jantar Mantar is accurate only to within about two minutes.": true
+   "The giant sundial at Jaipur's Jantar Mantar is accurate only to within about two minutes.": true,
+   "Incognito mode hides the sites you visit from your internet provider.": true,
+   "RAG works by retraining the model on the documents it finds before it answers.": true
   }
  },
  "judge": {

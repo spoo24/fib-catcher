@@ -59,6 +59,8 @@ Run `python check.py` after every change.
 | Topic safety check | 20 topics |
 | Question writer | 10 new questions, scored by the checker and the reviewer |
 
+Players can press "That was unfair" on any lie when a match ends, and say why. `python -m evals.unfair` lists those from LangSmith. You decide who is right, and each one becomes a test case for the reviewer.
+
 Every run is added to `evals/history.jsonl` with its scores and cost. Use `--all` to run every AI test, and `--accept` to keep a change that lowers a score on purpose.
 
 ## Put it online
@@ -129,6 +131,8 @@ To keep waiting short, round 1 uses unplayed questions from the bank when it has
 | `audio/` | Saved clips, so each statement is paid for once |
 | `static/mic.js` | Notices when the player talks over the AI, and records them |
 | `static/live.js` | Shows the player's words while they talk |
+| `static/share.js` | The "Tell a friend" menu and its message |
+| `static/samples.js` | The 20 statements under "Try a sample" |
 | `server.py` | FastAPI server |
 | `static/index.html`, `static/style.css` | Game screen, and Professor Fib the fox |
 

@@ -9,6 +9,16 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&display=swap">
 <link rel="stylesheet" href="/style.css">
+<!-- The preview that apps such as WhatsApp show under the link -->
+<meta name="description" content="Professor Fib slips lies into every lesson. Can you catch them?">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Fib Catcher: can you catch the lie?">
+<meta property="og:description" content="Professor Fib slips lies into every lesson. Interrupt him out loud when you hear one!">
+<meta property="og:url" content="https://fib-catcher.onrender.com/">
+<meta property="og:image" content="https://fib-catcher.onrender.com/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 </head>
 <body>
 <main>
@@ -60,6 +70,16 @@
         <p>Professor Fib knows a lot, but slips lies into every lesson. Can you catch them?</p>
       </div>
     </div>
+    <details id="sample" class="panel" open>
+      <summary>Try a sample</summary>
+      <p id="sample-text"></p>
+      <div id="sample-choices" class="row">
+        <button id="sample-lie" class="danger">That's a lie!</button>
+        <button id="sample-true">Sounds true</button>
+      </div>
+      <p id="sample-answer" role="status"></p>
+      <div id="sample-more" class="row" hidden><button id="sample-next">Try another</button></div>
+    </details>
     <details id="guide" class="panel" open>
       <summary>How to play</summary>
       <ol id="how">
@@ -137,7 +157,11 @@
       <div>
         <h1 id="result"></h1>
         <p id="final"></p>
-        <button id="again" class="danger">Play again</button>
+        <div class="row finale-row">
+          <button id="again" class="danger">Play again</button>
+          <button id="share" aria-expanded="false" aria-controls="share-menu">Tell a friend</button>
+        </div>
+        <div id="share-menu" hidden></div>
       </div>
     </div>
     <h2>Every lie, corrected</h2>
@@ -164,6 +188,8 @@
 </main>
 <script src="/mic.js"></script>
 <script src="/live.js"></script>
+<script src="/samples.js"></script>
+<script src="/share.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 const GRACE_MS = 4000;            // time to object after a statement ends
@@ -633,10 +659,13 @@ function renderEnd(view) {
   mood({ player: "caught", ai: "smug", draw: "idle" }[view.result]);
   localStorage.setItem("played", "yes");  // folds the instructions away next time
   $("guide").open = false;
+  $("sample").open = false;
+  toggleShare(false);
+  nextSample();
   $("result").textContent =
     { player: "You win!", ai: "Professor Fib wins!", draw: "It's a draw" }[view.result];
   $("final").textContent = `You ${view.player_score}, Professor Fib ${view.ai_score}`;
-  $("lies").replaceChildren(...view.lies.map((lie) => {
+  $("lies").replaceChildren(...view.lies.map((lie, number) => {
     const item = document.createElement("li");
     const stamp = document.createElement("span");
     const said = document.createElement("div");
@@ -646,9 +675,92 @@ function renderEnd(view) {
     said.textContent = `"${lie.text}"`;
     truth.textContent = lie.truth;
     item.append(stamp, said, truth);
+    if (setup.recorded) item.append(unfairButton(view.match_id, number));
     return item;
   }));
   renderUsage(view.usage);
+}
+
+// Lets the player report a bad lie and say why. It goes to LangSmith, and `python -m evals.unfair`
+// lists them. The reasons match the ones in server.py.
+const REASONS = {
+  facts: "The lie is actually true", arguable: "It is partly right", detail: "Only a tiny detail changed",
+  silly: "Too silly or obvious", sensitive: "Not a nice topic", other: "Something else",
+};
+
+function unfairButton(matchId, number) {
+  const box = document.createElement("div");
+  box.className = "unfair";
+  const button = (text, onclick) => {
+    const made = document.createElement("button");
+    Object.assign(made, { type: "button", textContent: text, onclick });
+    return made;
+  };
+  const say = (text) => {
+    const line = document.createElement("span");
+    line.setAttribute("role", "status");
+    line.textContent = text;
+    return line;
+  };
+  const send = async (reason, note = "") => {
+    box.querySelectorAll("button").forEach((b) => (b.disabled = true));
+    try {
+      await api(`/api/matches/${matchId}/unfair`, { lie: number, reason, note });
+      box.replaceChildren(say("Thanks! We will check this one."));
+    } catch {
+      box.replaceChildren(say("Could not send that. "), button("Try again", () => send(reason, note)));
+    }
+  };
+  const write = () => {
+    const form = document.createElement("form");
+    const input = document.createElement("input");
+    Object.assign(input, { maxLength: 200, required: true, placeholder: "What was wrong?" });
+    input.setAttribute("aria-label", "What was wrong?");
+    const submit = button("Send");
+    submit.type = "submit";
+    form.append(input, submit);
+    form.onsubmit = (event) => { event.preventDefault(); send("other", input.value.trim()); };
+    box.replaceChildren(form);
+    input.focus();
+  };
+  const ask = () => {
+    box.replaceChildren(say("What was wrong?"), ...Object.entries(REASONS).map(([reason, text]) =>
+      button(text, reason === "other" ? write : () => send(reason))));
+    box.querySelector("button").focus();
+  };
+  const open = button("That was unfair", ask);
+  open.className = "link";
+  box.append(open);
+  return box;
+}
+
+function toggleShare(open = $("share-menu").hidden) {
+  $("share-menu").hidden = !open;
+  $("share").setAttribute("aria-expanded", open);
+}
+
+// Shows the next sample. The browser remembers the place, so none comes back until all were seen.
+let sample = null;
+
+function nextSample() {
+  const seen = localStorage.getItem("sample");
+  const place = seen === null ? Math.floor(Math.random() * SAMPLES.length) : (Number(seen) + 1) % SAMPLES.length;
+  localStorage.setItem("sample", place);
+  sample = SAMPLES[place];
+  $("sample-text").textContent = `"${sample.text}"`;
+  $("sample-answer").textContent = "";
+  $("sample-choices").hidden = false;
+  $("sample-more").hidden = true;
+}
+
+function answerSample(saidLie) {
+  const right = saidLie === sample.lie;
+  mood(!right ? "smug" : sample.lie ? "caught" : "idle");
+  const verdict = sample.lie ? (right ? "You caught me!" : "Ha! That was a lie.")
+                             : (right ? "Yes, that's true!" : "Nope! That one is true.");
+  $("sample-answer").textContent = `${verdict} ${sample.why}`;
+  $("sample-choices").hidden = true;
+  $("sample-more").hidden = false;
 }
 
 function renderUsage(usage) {
@@ -738,6 +850,12 @@ $("leave").onclick = () => {
   mood("idle");
   show("start");
 };
+$("sample-lie").onclick = () => answerSample(true);
+$("sample-true").onclick = () => answerSample(false);
+$("sample-next").onclick = () => { mood("idle"); nextSample(); };
+nextSample();
+$("share").onclick = () => toggleShare();
+fillShareMenu($("share-menu"));
 $("again").onclick = () => { mood("idle"); show("start"); };
 $("own").onsubmit = (event) => {
   event.preventDefault();
@@ -749,6 +867,7 @@ $("own").onsubmit = (event) => {
 run(async () => {
   setup = await api("/api/setup");
   $("guide").open = !localStorage.getItem("played");
+  $("sample").open = $("guide").open;
   $("voice").checked = setup.voice_interrupt;
   const count = (number, word) => `${number} ${word}${number === 1 ? "" : "s"}`;
   $("how-rounds").textContent = `You play ${count(setup.max_rounds, "round")} of ` +
